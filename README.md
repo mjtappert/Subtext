@@ -53,6 +53,8 @@ every time. With MediaFlo 1.14.9 or later, the window also shows the picture eac
 check the text against it and correct it by hand: **On screen** shows it as it appeared over the video, and **As read**
 shows the cleaned-up picture Tesseract read. **Correct** shows it too.
 
+![Clean up subtitles showing the picture a subtitle was read from](docs/screenshots/review-pictures-light.png)
+
 The pictures are kept in Subtext's folder in MediaFlo's data only while they are useful: they're deleted when their
 video leaves the list, by **Clear** or its remove button, and any left over are deleted the next time Subtext opens
 after a day.
@@ -72,6 +74,8 @@ after a day.
 ### Advanced
 
 Under **Advanced** in the Reading card, with a count of settings changed from the defaults:
+
+![Subtext's Advanced reading settings](docs/screenshots/settings-advanced-light.png)
 
 - **Picture cleanup:** before Tesseract reads a subtitle, Subtext prepares its picture. Each step is on by default; turn
   one off if a disc reads worse, or click **Use the defaults** to turn them all back on.
