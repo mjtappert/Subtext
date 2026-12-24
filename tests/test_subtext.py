@@ -122,6 +122,12 @@ class SubtextTests(unittest.TestCase):
                          Path("/out/Harbor Lights (2019).en.srt"))
         self.assertEqual(subtext.tidy(" |  think so.\n\n| was there \f"), "I think so.\nI was there")
 
+    def test_the_folder_query_makes_the_chosen_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            chosen = Path(folder) / "Subtitles" / "Movies"
+            self.assertEqual(subtext.query("folder", {"folder": str(chosen)}, Host()), str(chosen))
+            self.assertTrue(chosen.is_dir())
+
     @unittest.skipUnless(TOOLS, "needs ffmpeg, ffprobe, and tesseract")
     def test_blu_ray_and_dvd_tracks_are_read_into_srt_files(self):
         with tempfile.TemporaryDirectory() as folder:

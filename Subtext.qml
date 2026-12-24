@@ -121,6 +121,20 @@ Rectangle {
             return ""
         return root.split(/[\\/]/).pop()
     }
+    // The folder the next subtitles go to, or with "Beside each video", the folder of the last ones written.
+    readonly property string openableFolder: saved.saveTo === "beside"
+        ? (written.length > 0 ? String(written[written.length - 1]).replace(/[\\/][^\\/]*$/, "") : "")
+        : outputFolder
+    function openOutputFolder() {
+        const folder = saved.saveTo === "beside" ? openableFolder : host.queryAction("folder", { folder: saved.outputFolder || "" })
+        if (!folder) {
+            host.showMessage(qsTr("Subtext couldn't open that folder."), "bad", 5000)
+            return
+        }
+        const path = String(folder).replace(/\\/g, "/")
+        const encoded = path.split("/").map(part => /^[A-Za-z]:$/.test(part) ? part : encodeURIComponent(part)).join("/")
+        Qt.openUrlExternally("file://" + (path.startsWith("/") ? "" : "/") + encoded)
+    }
     readonly property string windowSize: job.windowSize ?? (job.fullScreen ? "fullScreen" : "standard")
     readonly property var windowSizes: [
         { label: qsTr("Small"), value: "small" },
@@ -856,6 +870,16 @@ Rectangle {
                     iconName: "add"
                     enabled: !root.reading
                     onClicked: root.host.pickFiles()
+                }
+                ActionButton {
+                    objectName: "subtextOpenFolder"
+                    text: root.wide ? qsTr("Open folder") : ""
+                    iconName: "folder"
+                    enabled: root.openableFolder !== ""
+                    tip: root.saved.saveTo === "beside" ? qsTr("Open the folder of the last subtitles written")
+                        : qsTr("Open %1").arg(root.openableFolder)
+                    Accessible.name: qsTr("Open folder")
+                    onClicked: root.openOutputFolder()
                 }
                 ActionButton {
                     objectName: "subtextReview"

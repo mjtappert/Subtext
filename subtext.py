@@ -531,4 +531,12 @@ def action(name, options, host):
 def query(name, options, host):
     if name == "tools":
         return json.dumps(tools(options, host.memory, host))
+    if name == "folder":
+        # The folder subtitles are saved to, made if it isn't there yet so it can be opened.
+        folder = Path(options.get("folder") or default_folder()).expanduser()
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            return ""
+        return str(folder)
     return ""

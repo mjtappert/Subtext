@@ -39,6 +39,8 @@ Each track becomes an SRT named like its video, such as `Movie.en.srt` or `Movie
 subtitles are named after its folder, such as `Harbor Lights (2019).en.srt`, or `Harbor Lights (2019) - 00800.en.srt`
 when the disc has several main clips.
 
+Click **Open folder** to see the subtitles in your file manager. With **Beside each video**, it opens the folder of the last ones written.
+
 Click **Review and fix…** to open the subtitles in MediaFlo's **Clean up subtitles** window, with OCR fixes, spelling,
 spacing, and line-break fixes already ticked. Turn on **Open Clean up subtitles when reading finishes** to do this
 every time.
