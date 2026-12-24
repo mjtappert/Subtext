@@ -455,18 +455,60 @@ def disc_root(video):
     return None
 
 
-def subtitle_path(video, language, forced, folder=None, name="", captions=False):
+def subtitle_path(video, language, forced, folder=None, name="", captions=False, suffix=""):
     """Where the subtitles go, named like the video as MediaFlo names subtitles, such as Movie.en.srt, Movie.en.cc.srt
     for CC or SDH, or Movie.en.forced.srt: in `folder`, or beside
     the video when it is None. A disc's clips are named after the disc's folder, as "Movie - 00800", or `name`, and
-    are never put inside the disc's own folders."""
+    are never put inside the disc's own folders. `suffix`, such as ".en.cc.srt", replaces the language and flags."""
     video = Path(video)
     disc = disc_root(video)
     stem = name or (f"{disc.name} - {video.stem}" if disc and disc.name else video.stem)
     short = LANGUAGES.get(language, (language if len(language) == 2 else "", ""))[0]
     parts = [stem] + ([short] if short else []) + (["cc"] if captions else []) + (["forced"] if forced else [])
     where = Path(folder).expanduser() if folder is not None else disc or video.parent
-    return where / (".".join(parts) + ".srt")
+    return where / (stem + suffix if suffix else ".".join(parts) + ".srt")
+
+
+def ocr_language(code):
+    """Tesseract's code for a language code such as "en", "eng", or "fre", or ""."""
+    code = (code or "").strip().lower()
+    return next((reading for key, (short, reading) in LANGUAGES.items() if code in (key, short)), "")
+
+
+class Naming:
+    """How a track's subtitles are named: CC/SDH and forced flags and their .cc and .forced tags, each "mediaflo"
+    (MediaFlo's detection, from the title and then the text, and MediaFlo's names), "on" (the track's own flags), or
+    "off"."""
+
+    def __init__(self, options, host):
+        self.host = host
+        self.captions_tag = options.get("captionsTag") or "mediaflo"
+        self.forced_tag = options.get("forcedTag") or "mediaflo"
+        self.follows = hasattr(host, "subtitle_kind") and "mediaflo" in (self.captions_tag, self.forced_tag)
+        self.captions, self.forced = bool(options.get("captions")), bool(options.get("forced"))
+        self.guessed = False
+        if self.follows:
+            self.take(host.subtitle_kind(name=options.get("title") or ""))
+
+    def take(self, kind):
+        # Only the tags that follow MediaFlo take MediaFlo's answer.
+        if self.captions_tag == "mediaflo" and kind.get("captions"):
+            self.captions, self.guessed = True, self.guessed or bool(kind.get("guessed"))
+        if self.forced_tag == "mediaflo" and kind.get("forced"):
+            self.forced, self.guessed = True, self.guessed or bool(kind.get("guessed"))
+
+    def check_text(self, srt):
+        """When the title and track said neither, MediaFlo's best guess from the subtitles' text."""
+        if self.follows and not self.captions and not self.forced:
+            self.take(self.host.subtitle_kind(path=str(srt)))
+
+    def path(self, video, language, folder, name):
+        captions = self.captions and self.captions_tag != "off"
+        forced = self.forced and self.forced_tag != "off"
+        suffix = ""
+        if self.follows and hasattr(self.host, "subtitle_suffix"):
+            suffix = self.host.subtitle_suffix(LANGUAGES.get(language, (language,))[0], captions, forced)
+        return subtitle_path(video, language, forced, folder, name, captions, suffix)
 
 
 def read_track(options, host):
@@ -478,12 +520,22 @@ def read_track(options, host):
     if not found["ffmpeg"] or not found["ffprobe"]:
         raise RuntimeError("FFmpeg was not found. Install FFmpeg.")
     language = options.get("language") or "und"
-    reading = LANGUAGES.get(language, ("", ""))[1] or options.get("fallbackLanguage") or "eng"
-    if found["languages"] and reading not in found["languages"]:
-        reading = options.get("fallbackLanguage") or "eng"
-    folder = None if options.get("saveTo") == "beside" else (options.get("folder") or default_folder())
-    target = subtitle_path(path, language, bool(options.get("forced")), folder, options.get("name") or "",
-                           bool(options.get("captions")))
+    fallback = options.get("fallbackLanguage") or "eng"
+    if fallback == "mediaflo":
+        # MediaFlo's default subtitle language, for reading and naming tracks that don't say theirs.
+        default = (host.subtitle_settings() if hasattr(host, "subtitle_settings") else {}).get("defaultLanguage", "")
+        fallback = ocr_language(default) or "eng"
+        if language == "und" and ocr_language(default):
+            language = next(key for key, value in LANGUAGES.items() if value[1] == fallback)
+    installed = found["languages"]
+    if installed and fallback not in installed:
+        fallback = "eng" if "eng" in installed else installed[0]
+    reading = LANGUAGES.get(language, ("", ""))[1] or fallback
+    if installed and reading not in installed:
+        reading = fallback
+    save_in = None if options.get("saveTo") == "beside" else (options.get("folder") or default_folder())
+    naming = Naming(options, host)
+    target = naming.path(path, language, save_in, options.get("name") or "")
     if target.exists() and not options.get("overwrite"):
         raise RuntimeError(f"{target.name} is already there. Turn on Replace subtitles already there to replace it.")
     cancelled = host.cancelled
@@ -519,8 +571,14 @@ def read_track(options, host):
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(f".{target.name}.part")
     temporary.write_text(render(found_cues), encoding="utf-8")
-    os.replace(temporary, target)
-    return {"srt": str(target), "cues": len(found_cues), "language": reading}
+    naming.check_text(temporary)
+    named = naming.path(path, language, save_in, options.get("name") or "")
+    if named != target and named.exists() and not options.get("overwrite"):
+        temporary.unlink(missing_ok=True)
+        raise RuntimeError(f"{named.name} is already there. Turn on Replace subtitles already there to replace it.")
+    os.replace(temporary, named)
+    return {"srt": str(named), "cues": len(found_cues), "language": reading, "captions": naming.captions,
+            "forced": naming.forced, "guessed": naming.guessed}
 
 
 # MediaFlo's worker functions.

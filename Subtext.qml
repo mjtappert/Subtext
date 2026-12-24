@@ -22,6 +22,13 @@ Rectangle {
     readonly property var inputs: job.inputs || []
     readonly property bool scanning: job.scanning === true || job.busy === true && !reading
     readonly property bool wide: width >= 620
+    // MediaFlo 1.14.8 and later share their subtitle settings, detection, and naming.
+    readonly property bool canFollow: job.subtitleSettings !== undefined
+    readonly property string mediafloLanguage: canFollow ? (job.subtitleSettings.defaultLanguage || "") : ""
+    // 0.1.3 kept these as switches; one turned off still means no tag.
+    readonly property string captionsTag: saved.captionsTag || (saved.markCaptions === false ? "off" : "mediaflo")
+    readonly property string forcedTag: saved.forcedTag || (saved.markForced === false ? "off" : "mediaflo")
+    readonly property string fallbackLanguage: saved.fallbackLanguage || (canFollow ? "mediaflo" : "eng")
     readonly property var fixes: ["ocr", "spelling", "spaces", "extra_spaces", "line_breaks", "empty"]
 
     property bool showSettings: false
@@ -196,8 +203,9 @@ Rectangle {
         setResult(entry.path, entry.index, { state: "reading", text: "", srt: "" })
         const options = {
             path: entry.path, index: entry.index, kind: entry.kind, language: entry.language,
-            forced: entry.forced && saved.markForced !== false, captions: entry.captions && saved.markCaptions !== false,
-            overwrite: saved.overwrite === true, fallbackLanguage: saved.fallbackLanguage || "eng",
+            forced: entry.forced, captions: entry.captions, title: entry.title || "",
+            captionsTag: captionsTag, forcedTag: forcedTag,
+            overwrite: saved.overwrite === true, fallbackLanguage: fallbackLanguage,
             tesseract: saved.tesseract || "", saveTo: saved.saveTo === "beside" ? "beside" : "folder",
             folder: saved.outputFolder || "", name: entry.name
         }
@@ -227,7 +235,9 @@ Rectangle {
                 try {
                     answer = JSON.parse(action.text)
                 } catch (error) {}
-                setResult(entry.path, entry.index, { state: "done", text: qsTr("%n lines", "", answer.cues || 0), srt: answer.srt || "" })
+                setResult(entry.path, entry.index, { state: "done", srt: answer.srt || "",
+                    text: qsTr("%n lines", "", answer.cues || 0) + (answer.guessed && answer.captions ? " · " + qsTr("CC") : "")
+                        + (answer.guessed && answer.forced ? " · " + qsTr("forced") : "") })
                 if (answer.srt)
                     written = written.concat([answer.srt])
             } else if (stopping) {
@@ -577,9 +587,14 @@ Rectangle {
                         label: qsTr("When a track's language isn't installed or is unknown")
                         FormSelect {
                             objectName: "fallbackLanguage"
-                            readonly property var codes: root.toolInfo.languages.length > 0 ? root.toolInfo.languages : ["eng"]
-                            model: codes.map(code => ({ text: code, value: code }))
-                            currentIndex: Math.max(0, codes.indexOf(root.saved.fallbackLanguage || "eng"))
+                            readonly property var codes: (root.canFollow ? ["mediaflo"] : [])
+                                .concat(root.toolInfo.languages.length > 0 ? root.toolInfo.languages : ["eng"])
+                            model: codes.map(code => ({
+                                text: code !== "mediaflo" ? code
+                                    : root.mediafloLanguage ? qsTr("Follow MediaFlo (%1)").arg(root.mediafloLanguage)
+                                    : qsTr("Follow MediaFlo (none set, eng)"),
+                                value: code }))
+                            currentIndex: Math.max(0, codes.indexOf(root.fallbackLanguage))
                             onActivated: root.saveSetting("fallbackLanguage", currentValue)
                         }
                     }
@@ -603,19 +618,30 @@ Rectangle {
                     Layout.fillWidth: true
                     title: qsTr("Saving")
                     description: qsTr("Subtitles are named like their video, the way MediaFlo names subtitles: Movie.en.srt, Movie.en.cc.srt for CC or SDH, Movie.en.forced.srt. A disc backup's are named after its folder.")
-                    FormSwitch {
-                        objectName: "markCaptions"
-                        Layout.fillWidth: true
-                        text: qsTr("Add .cc to CC and SDH subtitles")
-                        checked: root.saved.markCaptions !== false
-                        onToggled: root.saveSetting("markCaptions", checked)
-                    }
-                    FormSwitch {
-                        objectName: "markForced"
-                        Layout.fillWidth: true
-                        text: qsTr("Add .forced to forced subtitles")
-                        checked: root.saved.markForced !== false
-                        onToggled: root.saveSetting("markForced", checked)
+                        + (root.canFollow ? " " + qsTr("Following MediaFlo, a track is CC/SDH or forced when its title says so, as in \"English SDH\", or, when it doesn't, when MediaFlo finds it from the text read.")
+                            : " " + qsTr("MediaFlo 1.14.8 or later can also tell CC/SDH and forced subtitles from their text."))
+                    Repeater {
+                        model: [
+                            { key: "captionsTag", label: qsTr("CC and SDH subtitles"), tag: ".cc", value: root.captionsTag },
+                            { key: "forcedTag", label: qsTr("Forced subtitles"), tag: ".forced", value: root.forcedTag }
+                        ]
+                        Labeled {
+                            id: tagRow
+                            required property var modelData
+                            Layout.fillWidth: true
+                            label: modelData.label
+                            FormSelect {
+                                objectName: tagRow.modelData.key
+                                readonly property var choices: [
+                                    { text: root.canFollow ? qsTr("Follow MediaFlo") : qsTr("Follow MediaFlo (needs MediaFlo 1.14.8)"), value: "mediaflo" },
+                                    { text: qsTr("Add %1 when the track is marked").arg(tagRow.modelData.tag), value: "on" },
+                                    { text: qsTr("Don't add %1").arg(tagRow.modelData.tag), value: "off" }
+                                ]
+                                model: choices
+                                currentIndex: Math.max(0, choices.findIndex(choice => choice.value === tagRow.modelData.value))
+                                onActivated: root.saveSetting(tagRow.modelData.key, currentValue)
+                            }
+                        }
                     }
                     Labeled {
                         Layout.fillWidth: true

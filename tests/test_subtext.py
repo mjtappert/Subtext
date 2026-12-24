@@ -97,7 +97,45 @@ class Host:
         self.reports.append((status, fraction))
 
 
+class MediaFloHost(Host):
+    """Like MediaFlo 1.14.8's host: subtitles with [sounds] are CC, and its default language is French."""
+
+    def subtitle_settings(self):
+        return {"defaultLanguage": "fr", "renameStandard": True, "renameCaptions": True}
+
+    def subtitle_kind(self, path="", name=""):
+        words = name.lower().split()
+        text = Path(path).read_text(encoding="utf-8") if path else ""
+        guessed = not words and "[" in text
+        return {"captions": "sdh" in words or guessed, "forced": "forced" in words, "guessed": guessed}
+
+    def subtitle_suffix(self, language, captions=False, forced=False):
+        return f".{language}{'.cc' if captions else ''}{'.forced' if forced else ''}.srt"
+
+
 class SubtextTests(unittest.TestCase):
+    def test_naming_follows_mediaflo_or_the_settings(self):
+        with tempfile.TemporaryDirectory() as folder:
+            srt = Path(folder) / "track.srt"
+            srt.write_text("1\n00:00:01,000 --> 00:00:02,000\n[door slams]\n", encoding="utf-8")
+
+            def name(host, text=False, **options):
+                naming = subtext.Naming(options, host)
+                if text:
+                    naming.check_text(srt)
+                return naming.path("/v/Movie.mkv", "eng", None, "").name
+
+            mediaflo = MediaFloHost()
+            self.assertEqual(name(mediaflo, title="English SDH"), "Movie.en.cc.srt")
+            self.assertEqual(name(mediaflo, text=True), "Movie.en.cc.srt")
+            self.assertEqual(name(mediaflo, text=True, captionsTag="on"), "Movie.en.srt")
+            self.assertEqual(name(mediaflo, text=True, captionsTag="off", captions=True), "Movie.en.srt")
+            self.assertEqual(name(mediaflo, title="Forced", forcedTag="off"), "Movie.en.srt")
+            self.assertEqual(name(Host(), text=True, title="English SDH"), "Movie.en.srt")
+            self.assertEqual(name(Host(), captions=True, forced=True), "Movie.en.cc.forced.srt")
+        self.assertEqual((subtext.ocr_language("en"), subtext.ocr_language("fre"), subtext.ocr_language("xx")),
+                         ("eng", "fra", ""))
+
     def test_pgs_pictures_decode_to_their_times_and_pixels(self):
         events = subtext.pgs_events(make_sup(CUES))
         self.assertEqual([(event["start"], event["end"]) for event in events], [(1.0, 3.5), (4.0, 6.0)])
@@ -162,6 +200,11 @@ class SubtextTests(unittest.TestCase):
                 subtext.action("read", {"path": str(video), **tracks[0], "folder": str(root / "out")}, host)
             beside = json.loads(subtext.action("read", {"path": str(video), **tracks[0], "saveTo": "beside"}, host))
             self.assertEqual(Path(beside["srt"]), root / "Harbor.en.srt")
+            unknown = {**tracks[0], "language": "und", "fallbackLanguage": "mediaflo"}
+            followed = json.loads(subtext.action("read", {"path": str(video), **unknown, "saveTo": "beside"}, MediaFloHost()))
+            installed = subtext.tools({}, {}, None)["languages"]
+            self.assertEqual((Path(followed["srt"]).name, followed["language"]),
+                             ("Harbor.fr.srt", "fra" if "fra" in installed or not installed else "eng"))
             host.cancelled.set()
             with self.assertRaisesRegex(RuntimeError, "Stopped"):
                 subtext.action("read", {"path": str(video), **tracks[0], "overwrite": True}, host)

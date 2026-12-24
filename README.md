@@ -11,7 +11,8 @@ Subtext is a [MediaFlo](https://github.com/mjtappert/MediaFlo) plugin that turns
 (PGS and VobSub) into SRT text subtitles, with optical character recognition (OCR) from
 [Tesseract](https://github.com/tesseract-ocr/tesseract).
 
-It needs **MediaFlo 1.14.7 or later**.
+It needs **MediaFlo 1.14.7 or later**. With MediaFlo 1.14.8 or later it can follow MediaFlo's subtitle settings,
+detection, and naming.
 
 ## Install
 
@@ -36,7 +37,9 @@ uses the FFmpeg that MediaFlo uses.
 3. Untick any tracks you don't want, then click **Read subtitles**.
 
 Each track becomes an SRT named like its video, the way MediaFlo names subtitles: `Movie.en.srt`, `Movie.en.cc.srt`
-for CC or SDH tracks, or `Movie.en.forced.srt`. Switches in **Settings → Saving** turn the `.cc` and `.forced` tags off. A Blu-ray backup's
+for CC or SDH tracks, or `Movie.en.forced.srt`. In **Settings → Saving**, each tag can **Follow MediaFlo** (the default), be added only when the track is marked, or
+not be added. Following MediaFlo, a track counts as CC/SDH or forced when its title says so, such as "English SDH", or,
+when it doesn't, when MediaFlo finds it from the text that was read, just as it does for subtitles it renames. A Blu-ray backup's
 subtitles are named after its folder, such as `Harbor Lights (2019).en.srt`, or `Harbor Lights (2019) - 00800.en.srt`
 when the disc has several main clips.
 
@@ -53,6 +56,7 @@ every time.
 
 - **Tesseract:** the Tesseract program, if Subtext doesn't find it, and the languages it has.
 - **When a track's language isn't installed or is unknown:** the language Tesseract reads those tracks with.
+  **Follow MediaFlo** uses MediaFlo's default subtitle language, which also names tracks that don't say their language.
 - **Replace subtitle files already there:** off by default, so Subtext never overwrites an existing SRT.
 - **Save subtitles to:** a folder, by default `Videos/Subtext` (`Movies/Subtext` on macOS), or beside each video.
   Beside a Blu-ray backup means in its folder, beside `BDMV`, never inside the disc's own folders.
