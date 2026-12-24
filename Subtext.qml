@@ -121,6 +121,14 @@ Rectangle {
             return ""
         return root.split(/[\\/]/).pop()
     }
+    readonly property string windowSize: job.windowSize ?? (job.fullScreen ? "fullScreen" : "standard")
+    readonly property var windowSizes: [
+        { label: qsTr("Small"), value: "small" },
+        { label: qsTr("Standard"), value: "standard" },
+        { label: qsTr("Large"), value: "large" },
+        { label: qsTr("Maximize"), value: "maximized" },
+        { label: qsTr("Full screen"), value: "fullScreen", shortcut: "F11" }
+    ]
     readonly property string outputFolder: saved.outputFolder || toolInfo.defaultFolder || ""
     readonly property int pictureTrackCount: inputs.reduce((sum, row) => sum + pictureTracks(row).length, 0)
     readonly property real overallProgress: totalTracks > 0
@@ -361,6 +369,103 @@ Rectangle {
                     HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
                 }
             }
+            ActionButton {
+                id: sizeButton
+                objectName: "windowSizeButton"
+                implicitWidth: 30
+                implicitHeight: 30
+                padding: 0
+                leftPadding: 0
+                rightPadding: 0
+                iconName: root.job.fullScreen || root.job.maximized ? "collapse" : "expand"
+                Accessible.name: qsTr("Window size")
+                Accessible.role: Accessible.ButtonMenu
+                ToolTip.text: Accessible.name
+                ToolTip.visible: hovered && !windowMenu.visible
+                ToolTip.delay: 500
+                onClicked: windowMenu.visible ? windowMenu.close() : windowMenu.open()
+
+                Popup {
+                    id: windowMenu
+                    objectName: "windowSizeMenu"
+                    y: sizeButton.height + 4
+                    x: sizeButton.width - width
+                    width: 200
+                    padding: 6
+                    focus: true
+                    background: Rectangle {
+                        radius: 10 * theme.corner
+                        color: theme.panel
+                        border.color: theme.border
+                    }
+                    contentItem: Column {
+                        spacing: 2
+                        Repeater {
+                            model: root.windowSizes
+                            delegate: ItemDelegate {
+                                id: sizeChoice
+                                required property var modelData
+                                objectName: "windowSize_" + modelData.value
+                                readonly property bool current: root.windowSize === modelData.value
+                                width: windowMenu.availableWidth
+                                implicitHeight: 32
+                                leftPadding: 8
+                                rightPadding: 10
+                                Accessible.role: Accessible.MenuItem
+                                Accessible.name: modelData.label
+                                Accessible.checkable: true
+                                Accessible.checked: current
+                                onClicked: {
+                                    windowMenu.close()
+                                    root.host.setWindowSize(modelData.value)
+                                }
+                                contentItem: RowLayout {
+                                    spacing: 8
+                                    Item {
+                                        implicitWidth: 14
+                                        implicitHeight: 14
+                                        Glyph {
+                                            anchors.fill: parent
+                                            visible: sizeChoice.current && drawing !== ""
+                                            iconName: "check"
+                                        }
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: sizeChoice.modelData.label
+                                        color: theme.text
+                                        font.pixelSize: 13
+                                        font.weight: sizeChoice.current ? Font.DemiBold : Font.Normal
+                                    }
+                                    Hint {
+                                        Layout.fillWidth: false
+                                        visible: text !== ""
+                                        text: sizeChoice.modelData.shortcut ?? ""
+                                    }
+                                }
+                                background: Rectangle {
+                                    radius: 6 * theme.corner
+                                    color: sizeChoice.hovered || sizeChoice.visualFocus ? theme.raised : "transparent"
+                                }
+                            }
+                        }
+                    }
+                }
+                contentItem: Item {
+                    Glyph {
+                        anchors.centerIn: parent
+                        width: 14
+                        height: 14
+                        iconName: sizeButton.iconName
+                        ink: sizeButton.ink
+                    }
+                }
+            }
+        }
+
+        Shortcut {
+            sequence: "F11"
+            onActivated: root.host.toggleFullScreen()
         }
 
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.border }
