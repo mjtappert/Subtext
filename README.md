@@ -42,7 +42,8 @@ for CC or SDH tracks, or `Movie.en.forced.srt`. In **Settings → Saving**, each
 not be added. Following MediaFlo, a track counts as CC/SDH or forced when its title says so, such as "English SDH", or,
 when it doesn't, when MediaFlo finds it from the text that was read, just as it does for subtitles it renames. A Blu-ray backup's
 subtitles are named after its folder, such as `Harbor Lights (2019).en.srt`, or `Harbor Lights (2019) - 00800.en.srt`
-when the disc has several main clips.
+when the disc has several main clips. When the plugin that made the backup named its clips, such as episodes in a
+`mediaflo-names.json` file beside `BDMV`, each clip's subtitles take that name instead, such as `Harbor Lights - S01E05.en.srt`.
 
 Click **Open folder** to see the subtitles in your file manager. With **Beside each video**, it opens the folder of the last ones written.
 **Clear** empties the list without touching any files.

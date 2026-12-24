@@ -220,6 +220,14 @@ class SubtextTests(unittest.TestCase):
         self.assertEqual(subtext.subtitle_path(clip, "eng", False), Path("/v/Harbor Lights (2019)/Harbor Lights (2019) - 00800.en.srt"))
         self.assertEqual(subtext.subtitle_path(clip, "eng", False, "/out", "Harbor Lights (2019)"),
                          Path("/out/Harbor Lights (2019).en.srt"))
+        with tempfile.TemporaryDirectory() as folder:
+            disc = Path(folder) / "HARBOR_S1_D2"
+            (disc / "BDMV" / "STREAM").mkdir(parents=True)
+            (disc / "mediaflo-names.json").write_text('{"names": {"00801": "Harbor Lights: Pier - S01E05"}}')
+            self.assertEqual(subtext.subtitle_path(disc / "BDMV/STREAM/00801.m2ts", "eng", False).name,
+                             "Harbor Lights Pier - S01E05.en.srt")
+            self.assertEqual(subtext.subtitle_path(disc / "BDMV/STREAM/00802.m2ts", "eng", False).name,
+                             "HARBOR_S1_D2 - 00802.en.srt")
         self.assertEqual(subtext.tidy(" |  think so.\n\n| was there \f"), "I think so.\nI was there")
 
     def test_the_folder_query_makes_the_chosen_folder(self):

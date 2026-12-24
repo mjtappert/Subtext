@@ -698,14 +698,30 @@ def disc_root(video):
     return None
 
 
+# Beside a disc backup's BDMV folder, the plugin that made it can name its clips, such as {"names": {"00801":
+# "Show - S02E34"}}, as MediaFlo's encoder reads them.
+NAMES_FILE = "mediaflo-names.json"
+
+
+def disc_clip_name(disc, clip):
+    """The name the disc's names file gives a clip, or ""."""
+    try:
+        names = json.loads((Path(disc) / NAMES_FILE).read_text(encoding="utf-8")).get("names")
+        name = str(names.get(clip, "")) if isinstance(names, dict) else ""
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return re.sub(r"\s+", " ", re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", name)).strip(" .")
+
+
 def subtitle_path(video, language, forced, folder=None, name="", captions=False, suffix=""):
     """Where the subtitles go, named like the video as MediaFlo names subtitles, such as Movie.en.srt, Movie.en.cc.srt
     for CC or SDH, or Movie.en.forced.srt: in `folder`, or beside
-    the video when it is None. A disc's clips are named after the disc's folder, as "Movie - 00800", or `name`, and
-    are never put inside the disc's own folders. `suffix`, such as ".en.cc.srt", replaces the language and flags."""
+    the video when it is None. A disc's clips are named by `name`, the disc's names file, or the disc's folder, as
+    "Movie - 00800", and are never put inside the disc's own folders. `suffix`, such as ".en.cc.srt", replaces the language and flags."""
     video = Path(video)
     disc = disc_root(video)
-    stem = name or (f"{disc.name} - {video.stem}" if disc and disc.name else video.stem)
+    stem = name or (disc and disc_clip_name(disc, video.stem)) or (
+        f"{disc.name} - {video.stem}" if disc and disc.name else video.stem)
     short = LANGUAGES.get(language, (language if len(language) == 2 else "", ""))[0]
     parts = [stem] + ([short] if short else []) + (["cc"] if captions else []) + (["forced"] if forced else [])
     where = Path(folder).expanduser() if folder is not None else disc or video.parent
