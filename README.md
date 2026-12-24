@@ -7,8 +7,8 @@
 
 ![Subtext after reading three tracks](docs/screenshots/done-light.png)
 
-Subtext is a [MediaFlo](https://github.com/mjtappert/MediaFlo) plugin that turns the picture subtitles on Blu-rays
-(PGS) and DVDs (VobSub) into SRT text subtitles, with optical character recognition (OCR) from
+Subtext is a [MediaFlo](https://github.com/mjtappert/MediaFlo) plugin that turns picture subtitles 
+(PGS and VobSub) into SRT text subtitles, with optical character recognition (OCR) from
 [Tesseract](https://github.com/tesseract-ocr/tesseract).
 
 It needs **MediaFlo 1.14.7 or later**.
