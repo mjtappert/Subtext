@@ -32,14 +32,16 @@ uses the FFmpeg that MediaFlo uses.
 
 1. Open **Subtext** from MediaFlo's main window.
 2. Add videos or drop them on the window: MKV, MP4, M2TS, or a Blu-ray backup folder (the one holding `BDMV`). Subtext
-   lists each video's picture subtitle tracks with their language and whether they are forced.
+   lists each video's picture subtitle tracks with their language and whether they are forced or CC/SDH.
 3. Untick any tracks you don't want, then click **Read subtitles**.
 
-Each track becomes an SRT named like its video, such as `Movie.en.srt` or `Movie.en.forced.srt`. A Blu-ray backup's
+Each track becomes an SRT named like its video, the way MediaFlo names subtitles: `Movie.en.srt`, `Movie.en.cc.srt`
+for CC or SDH tracks, or `Movie.en.forced.srt`. Switches in **Settings → Saving** turn the `.cc` and `.forced` tags off. A Blu-ray backup's
 subtitles are named after its folder, such as `Harbor Lights (2019).en.srt`, or `Harbor Lights (2019) - 00800.en.srt`
 when the disc has several main clips.
 
 Click **Open folder** to see the subtitles in your file manager. With **Beside each video**, it opens the folder of the last ones written.
+**Clear** empties the list without touching any files.
 
 Click **Review and fix…** to open the subtitles in MediaFlo's **Clean up subtitles** window, with OCR fixes, spelling,
 spacing, and line-break fixes already ticked. Turn on **Open Clean up subtitles when reading finishes** to do this

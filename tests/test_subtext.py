@@ -116,6 +116,11 @@ class SubtextTests(unittest.TestCase):
         self.assertEqual(subtext.subtitle_path("/v/Movie.mkv", "fre", True).name, "Movie.fr.forced.srt")
         self.assertEqual(subtext.subtitle_path("/v/Movie.mkv", "und", False).name, "Movie.srt")
         self.assertEqual(subtext.subtitle_path("/v/Movie.mkv", "eng", False, "/out"), Path("/out/Movie.en.srt"))
+        self.assertEqual(subtext.subtitle_path("/v/Movie.mkv", "eng", True, captions=True).name, "Movie.en.cc.forced.srt")
+        self.assertEqual(subtext.track_flags({"hearing_impaired": 1}, ""), (True, False))
+        self.assertEqual(subtext.track_flags({}, "English (SDH)"), (True, False))
+        self.assertEqual(subtext.track_flags({}, "Forced"), (False, True))
+        self.assertEqual(subtext.track_flags({}, "Commentary"), (False, False))
         clip = "/v/Harbor Lights (2019)/BDMV/STREAM/00800.m2ts"
         self.assertEqual(subtext.subtitle_path(clip, "eng", False), Path("/v/Harbor Lights (2019)/Harbor Lights (2019) - 00800.en.srt"))
         self.assertEqual(subtext.subtitle_path(clip, "eng", False, "/out", "Harbor Lights (2019)"),

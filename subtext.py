@@ -82,8 +82,20 @@ def tools(options, memory, host=None):
 
 # Finding the picture subtitles in a video.
 
+CAPTION_TITLE = re.compile(r"\b(sdh|cc|closed[ -]?captions?|hearing[ -]impaired)\b", re.IGNORECASE)
+FORCED_TITLE = re.compile(r"\bforced\b", re.IGNORECASE)
+
+
+def track_flags(disposition, title):
+    """(captions, forced) for a track: CC or SDH, and forced, from its disposition or its title."""
+    disposition = disposition or {}
+    return (bool(disposition.get("hearing_impaired")) or bool(CAPTION_TITLE.search(title or "")),
+            bool(disposition.get("forced")) or bool(FORCED_TITLE.search(title or "")))
+
+
 def picture_tracks(path, ffprobe):
-    """The video's picture subtitle tracks: [{"index", "kind" (PGS or DVD), "language", "title", "forced", "count"}]."""
+    """The video's picture subtitle tracks: [{"index", "kind" (PGS or DVD), "language", "title", "captions", "forced",
+    "count"}]."""
     if not ffprobe:
         raise RuntimeError("FFprobe was not found. Install FFmpeg, or choose ffprobe in Subtext's settings.")
     found = subprocess.run([ffprobe, "-v", "error", "-select_streams", "s", "-show_streams", "-of", "json", str(path)],
@@ -97,8 +109,9 @@ def picture_tracks(path, ffprobe):
             continue
         tags = {key.lower(): value for key, value in (stream.get("tags") or {}).items()}
         count = next((tags[key] for key in tags if key.startswith("number_of_frames")), "")
+        captions, forced = track_flags(stream.get("disposition"), tags.get("title", ""))
         tracks.append({"index": int(stream["index"]), "kind": kind, "language": tags.get("language", "und"),
-                       "title": tags.get("title", ""), "forced": bool((stream.get("disposition") or {}).get("forced")),
+                       "title": tags.get("title", ""), "captions": captions, "forced": forced,
                        "count": int(count) if str(count).isdigit() else 0})
     return tracks
 
@@ -442,15 +455,16 @@ def disc_root(video):
     return None
 
 
-def subtitle_path(video, language, forced, folder=None, name=""):
-    """Where the subtitles go, named like the video, as Movie.en.srt or Movie.en.forced.srt: in `folder`, or beside
+def subtitle_path(video, language, forced, folder=None, name="", captions=False):
+    """Where the subtitles go, named like the video as MediaFlo names subtitles, such as Movie.en.srt, Movie.en.cc.srt
+    for CC or SDH, or Movie.en.forced.srt: in `folder`, or beside
     the video when it is None. A disc's clips are named after the disc's folder, as "Movie - 00800", or `name`, and
     are never put inside the disc's own folders."""
     video = Path(video)
     disc = disc_root(video)
     stem = name or (f"{disc.name} - {video.stem}" if disc and disc.name else video.stem)
     short = LANGUAGES.get(language, (language if len(language) == 2 else "", ""))[0]
-    parts = [stem] + ([short] if short else []) + (["forced"] if forced else [])
+    parts = [stem] + ([short] if short else []) + (["cc"] if captions else []) + (["forced"] if forced else [])
     where = Path(folder).expanduser() if folder is not None else disc or video.parent
     return where / (".".join(parts) + ".srt")
 
@@ -468,7 +482,8 @@ def read_track(options, host):
     if found["languages"] and reading not in found["languages"]:
         reading = options.get("fallbackLanguage") or "eng"
     folder = None if options.get("saveTo") == "beside" else (options.get("folder") or default_folder())
-    target = subtitle_path(path, language, bool(options.get("forced")), folder, options.get("name") or "")
+    target = subtitle_path(path, language, bool(options.get("forced")), folder, options.get("name") or "",
+                           bool(options.get("captions")))
     if target.exists() and not options.get("overwrite"):
         raise RuntimeError(f"{target.name} is already there. Turn on Replace subtitles already there to replace it.")
     cancelled = host.cancelled

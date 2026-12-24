@@ -43,14 +43,17 @@ Rectangle {
         const kinds = { hdmv_pgs_subtitle: "PGS", dvd_subtitle: "DVD" }
         return (row.subtitleTracks || []).filter(track => kinds[track.codec_name] !== undefined).map(track => {
             const tags = track.tags || {}
+            const title = tags.title || tags.TITLE || ""
+            const disposition = track.disposition || {}
             const countKey = Object.keys(tags).find(name => name.toLowerCase().startsWith("number_of_frames"))
             return {
                 index: track.index,
                 kind: kinds[track.codec_name],
                 language: tags.language || tags.LANGUAGE || "und",
                 languageLabel: track.languageLabel || qsTr("Unknown language"),
-                title: tags.title || "",
-                forced: !!(track.disposition && track.disposition.forced),
+                title: title,
+                captions: !!disposition.hearing_impaired || /\b(sdh|cc|closed[ -]?captions?|hearing[ -]impaired)\b/i.test(title),
+                forced: !!disposition.forced || /\bforced\b/i.test(title),
                 count: countKey ? parseInt(tags[countKey]) || 0 : 0
             }
         })
@@ -58,6 +61,8 @@ Rectangle {
 
     function trackText(track) {
         const parts = [track.languageLabel, track.kind === "PGS" ? qsTr("Blu-ray") : qsTr("DVD")]
+        if (track.captions)
+            parts.push(qsTr("CC"))
         if (track.forced)
             parts.push(qsTr("forced"))
         if (track.count > 0)
@@ -65,6 +70,18 @@ Rectangle {
         if (track.title)
             parts.push(track.title)
         return parts.join(" · ")
+    }
+
+    function clearQueue() {
+        if (reading)
+            return
+        for (let index = inputs.length - 1; index >= 0; index--)
+            host.remove(index)
+        results = {}
+        skipped = {}
+        written = []
+        finishedTracks = 0
+        totalTracks = 0
     }
 
     function setResult(path, index, value) {
@@ -178,7 +195,8 @@ Rectangle {
         current = entry
         setResult(entry.path, entry.index, { state: "reading", text: "", srt: "" })
         const options = {
-            path: entry.path, index: entry.index, kind: entry.kind, language: entry.language, forced: entry.forced,
+            path: entry.path, index: entry.index, kind: entry.kind, language: entry.language,
+            forced: entry.forced && saved.markForced !== false, captions: entry.captions && saved.markCaptions !== false,
             overwrite: saved.overwrite === true, fallbackLanguage: saved.fallbackLanguage || "eng",
             tesseract: saved.tesseract || "", saveTo: saved.saveTo === "beside" ? "beside" : "folder",
             folder: saved.outputFolder || "", name: entry.name
@@ -584,7 +602,21 @@ Rectangle {
                 Card {
                     Layout.fillWidth: true
                     title: qsTr("Saving")
-                    description: qsTr("Subtitles are named like their video, such as Movie.en.srt or Movie.en.forced.srt. A disc backup's are named after its folder.")
+                    description: qsTr("Subtitles are named like their video, the way MediaFlo names subtitles: Movie.en.srt, Movie.en.cc.srt for CC or SDH, Movie.en.forced.srt. A disc backup's are named after its folder.")
+                    FormSwitch {
+                        objectName: "markCaptions"
+                        Layout.fillWidth: true
+                        text: qsTr("Add .cc to CC and SDH subtitles")
+                        checked: root.saved.markCaptions !== false
+                        onToggled: root.saveSetting("markCaptions", checked)
+                    }
+                    FormSwitch {
+                        objectName: "markForced"
+                        Layout.fillWidth: true
+                        text: qsTr("Add .forced to forced subtitles")
+                        checked: root.saved.markForced !== false
+                        onToggled: root.saveSetting("markForced", checked)
+                    }
                     Labeled {
                         Layout.fillWidth: true
                         label: qsTr("Save subtitles to")
@@ -684,6 +716,31 @@ Rectangle {
             ActionButton { text: qsTr("Add folder"); iconName: "folder"; onClicked: root.host.pickFolder() }
         }
 
+        RowLayout {
+            objectName: "subtextQueueBar"
+            visible: !root.showSettings && root.supported && root.inputs.length > 0
+            Layout.fillWidth: true
+            Layout.topMargin: 10
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            spacing: 8
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("%n videos", "", root.inputs.length)
+                color: theme.muted
+                font.pixelSize: 12
+                elide: Text.ElideRight
+            }
+            ActionButton {
+                objectName: "subtextClear"
+                text: qsTr("Clear")
+                iconName: "trash"
+                enabled: !root.reading && !root.scanning
+                tip: qsTr("Remove every video from Subtext's list. No files are deleted.")
+                onClicked: root.clearQueue()
+            }
+        }
+
         // The videos and their picture subtitle tracks.
         ListView {
             id: videoList
@@ -691,7 +748,7 @@ Rectangle {
             visible: !root.showSettings && root.supported && root.inputs.length > 0
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.topMargin: 12
+            Layout.topMargin: 8
             Layout.leftMargin: 16
             Layout.rightMargin: 16
             clip: true
