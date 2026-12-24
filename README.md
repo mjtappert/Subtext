@@ -67,6 +67,8 @@ after a day.
 - **When a track's language isn't installed or is unknown:** the language Tesseract reads those tracks with.
   **Follow MediaFlo** uses MediaFlo's default subtitle language, which also names tracks that don't say their language.
 - **Replace subtitle files already there:** off by default, so Subtext never overwrites an existing SRT.
+- **Accept videos other plugins send:** off by default. When it's on, videos another plugin sends, such as finished
+  disc rips, are added to Subtext's queue. MediaFlo keeps plugins from sending each other files until you allow it; turning this on asks first. Needs MediaFlo 1.15.0 or later.
 - **Save subtitles to:** a folder, by default `Videos/Subtext` (`Movies/Subtext` on macOS), or beside each video.
   Beside a Blu-ray backup means in its folder, beside `BDMV`, never inside the disc's own folders.
 - **Open as an app:** adds Subtext to your app launcher.

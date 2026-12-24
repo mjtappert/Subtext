@@ -5,7 +5,7 @@
   "icon": "image",
   "logo": "logo.svg",
   "symbol": "symbol.svg",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "mediaflo": "1.14.7",
   "entry": "Subtext.qml",
   "worker": "subtext.py",
@@ -14,5 +14,6 @@
   "badge": "OCR",
   "tray": true,
   "app": true,
-  "stage": "beta"
+  "stage": "beta",
+  "receives": true
 }

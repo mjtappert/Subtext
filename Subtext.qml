@@ -135,6 +135,33 @@ Rectangle {
         skipped = next
     }
 
+    // Videos other plugins send (MediaFlo 1.15.0 and later), queued only while the user lets Subtext accept them.
+    readonly property bool canAccept: job.receivesFiles === true && typeof host.setAcceptsFiles === "function"
+    readonly property bool acceptsFiles: canAccept && job.acceptsFiles === true
+    property int receivedSerial: 0
+    property var receivedWaiting: []
+
+    onJobChanged: {
+        const received = job.receivedFiles
+        if (!received)
+            return
+        if (received.serial !== receivedSerial) {
+            receivedSerial = received.serial
+            const paths = Array.from(received.paths ?? [])
+            if (acceptsFiles && paths.length) {
+                receivedWaiting = receivedWaiting.concat(paths)
+                host.showMessage((paths.length === 1 ? qsTr("%1 sent a video.") : qsTr("%1 sent %2 videos.").arg("%1").arg(paths.length))
+                    .arg(received.fromName || qsTr("A plugin")), "good", 4000)
+            }
+        }
+        if (receivedWaiting.length && !job.scanning && !reading) {
+            const paths = receivedWaiting
+            receivedWaiting = []
+            if (!host.queueFiles(paths) && job.busy)
+                receivedWaiting = paths.concat(receivedWaiting)
+        }
+    }
+
     function saveSetting(name, value) {
         const next = Object.assign({}, saved)
         next[name] = value
@@ -661,6 +688,20 @@ Rectangle {
                         text: qsTr("Open Clean up subtitles when reading finishes")
                         checked: root.saved.reviewWhenDone === true
                         onToggled: root.saveSetting("reviewWhenDone", checked)
+                    }
+                    FormSwitch {
+                        objectName: "acceptFiles"
+                        Layout.fillWidth: true
+                        visible: root.canAccept
+                        text: qsTr("Accept videos other plugins send")
+                        checked: root.acceptsFiles
+                        onToggled: {
+                            // Plugins are kept apart until the user allows it in MediaFlo's own question.
+                            if (!checked || root.job.pluginsIsolated !== true || typeof root.host.askToConnectPlugins !== "function"
+                                    || root.host.askToConnectPlugins())
+                                root.host.setAcceptsFiles(checked)
+                            checked = Qt.binding(() => root.acceptsFiles)
+                        }
                     }
 
                     RowLayout {
