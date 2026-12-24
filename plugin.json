@@ -1,0 +1,18 @@
+{
+  "api": 1,
+  "id": "subtext",
+  "name": "Subtext",
+  "icon": "image",
+  "logo": "logo.svg",
+  "symbol": "symbol.svg",
+  "version": "0.1.0",
+  "mediaflo": "1.14.7",
+  "entry": "Subtext.qml",
+  "worker": "subtext.py",
+  "updates": "mjtappert/Subtext",
+  "color": "#c99a12",
+  "badge": "OCR",
+  "tray": true,
+  "app": true,
+  "stage": "beta"
+}

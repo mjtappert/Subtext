@@ -1,0 +1,700 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import MediaFlo.PluginControls 1.0
+
+// Subtext's window: videos in MediaFlo's queue, their picture subtitle tracks, and reading them into SRT files with
+// subtext.py. MediaFlo's scan fills the queue, so Blu-ray folders, .m2ts clips, and MKV or MP4 files all work.
+Rectangle {
+    id: root
+    implicitWidth: 780
+    implicitHeight: 600
+    color: theme.window
+    property int messageInset: footerBar.height
+
+    readonly property var host: typeof transcoder === "undefined" ? null : transcoder // qmllint disable unqualified
+    readonly property var job: host ? host.state : ({})
+    readonly property var saved: job.pluginSettings || ({})
+    readonly property bool supported: !!host && typeof host.runAction === "function" && job.canRunActions === true
+    readonly property var action: job.uploadAction || ({ name: "", running: false, ok: true, text: "", progress: -1 })
+    readonly property var inputs: job.inputs || []
+    readonly property bool scanning: job.scanning === true || job.busy === true && !reading
+    readonly property bool wide: width >= 620
+    readonly property var fixes: ["ocr", "spelling", "spaces", "extra_spaces", "line_breaks", "empty"]
+
+    property bool showSettings: false
+    property var toolInfo: ({ ffmpeg: "", ffprobe: "", tesseract: "", languages: [] })
+    // Per track, keyed "path|index": {state: waiting, reading, done, failed, skipped; text; srt}.
+    property var results: ({})
+    property var skipped: ({})
+    property var waitingJobs: []
+    property var current: null
+    property bool reading: false
+    property bool stopping: false
+    property var written: []
+    property int finishedTracks: 0
+    property int totalTracks: 0
+
+    function key(path, index) { return path + "|" + index }
+
+    function pictureTracks(row) {
+        const kinds = { hdmv_pgs_subtitle: "PGS", dvd_subtitle: "DVD" }
+        return (row.subtitleTracks || []).filter(track => kinds[track.codec_name] !== undefined).map(track => {
+            const tags = track.tags || {}
+            const countKey = Object.keys(tags).find(name => name.toLowerCase().startsWith("number_of_frames"))
+            return {
+                index: track.index,
+                kind: kinds[track.codec_name],
+                language: tags.language || tags.LANGUAGE || "und",
+                languageLabel: track.languageLabel || qsTr("Unknown language"),
+                title: tags.title || "",
+                forced: !!(track.disposition && track.disposition.forced),
+                count: countKey ? parseInt(tags[countKey]) || 0 : 0
+            }
+        })
+    }
+
+    function trackText(track) {
+        const parts = [track.languageLabel, track.kind === "PGS" ? qsTr("Blu-ray") : qsTr("DVD")]
+        if (track.forced)
+            parts.push(qsTr("forced"))
+        if (track.count > 0)
+            parts.push(qsTr("%1 pictures").arg(track.count.toLocaleString(Qt.locale(), "f", 0)))
+        if (track.title)
+            parts.push(track.title)
+        return parts.join(" · ")
+    }
+
+    function setResult(path, index, value) {
+        const next = Object.assign({}, results)
+        next[key(path, index)] = value
+        results = next
+    }
+
+    function toggleTrack(path, index, on) {
+        const next = Object.assign({}, skipped)
+        if (on)
+            delete next[key(path, index)]
+        else
+            next[key(path, index)] = true
+        skipped = next
+    }
+
+    function saveSetting(name, value) {
+        const next = Object.assign({}, saved)
+        next[name] = value
+        host.savePluginSettings(next)
+        if (name === "tesseract")
+            refreshTools()
+    }
+
+    function refreshTools() {
+        if (!supported)
+            return
+        const answer = host.queryAction("tools", { tesseract: saved.tesseract || "" })
+        try {
+            toolInfo = JSON.parse(answer)
+        } catch (error) {
+            toolInfo = { ffmpeg: "", ffprobe: "", tesseract: "", languages: [] }
+        }
+    }
+
+    readonly property var chosenJobs: {
+        const found = []
+        for (const row of inputs)
+            for (const track of pictureTracks(row))
+                if (!skipped[key(row.path, track.index)] && (results[key(row.path, track.index)] || {}).state !== "done")
+                    found.push(Object.assign({ path: row.path }, track))
+        return found
+    }
+    readonly property int pictureTrackCount: inputs.reduce((sum, row) => sum + pictureTracks(row).length, 0)
+    readonly property real overallProgress: totalTracks > 0
+        ? Math.min(1, (finishedTracks + (reading && action.progress >= 0 ? action.progress : 0)) / totalTracks) : 0
+
+    function start() {
+        if (reading || chosenJobs.length === 0)
+            return
+        if (!toolInfo.tesseract) {
+            host.showMessage(qsTr("Tesseract was not found. Install Tesseract OCR, or choose it in Subtext's settings."), "bad", 6000)
+            return
+        }
+        waitingJobs = chosenJobs.slice()
+        for (const entry of waitingJobs)
+            setResult(entry.path, entry.index, { state: "waiting", text: "", srt: "" })
+        written = []
+        finishedTracks = 0
+        totalTracks = waitingJobs.length
+        stopping = false
+        reading = true
+        if (typeof host.setActivity === "function")
+            host.setActivity(qsTr("Reading subtitles"), 0)
+        runNext()
+    }
+
+    function runNext() {
+        if (stopping || waitingJobs.length === 0) {
+            finish()
+            return
+        }
+        const entry = waitingJobs[0]
+        waitingJobs = waitingJobs.slice(1)
+        current = entry
+        setResult(entry.path, entry.index, { state: "reading", text: "", srt: "" })
+        const options = {
+            path: entry.path, index: entry.index, kind: entry.kind, language: entry.language, forced: entry.forced,
+            overwrite: saved.overwrite === true, fallbackLanguage: saved.fallbackLanguage || "eng",
+            tesseract: saved.tesseract || ""
+        }
+        if (!host.runAction("read", options) && current === entry) {
+            current = null
+            setResult(entry.path, entry.index, { state: "failed", text: action.text || qsTr("Could not start."), srt: "" })
+            finishedTracks += 1
+            Qt.callLater(runNext)
+        }
+    }
+
+    function stop() {
+        stopping = true
+        waitingJobs = []
+        if (current)
+            host.cancelAction()
+        else
+            finish()
+    }
+
+    onActionChanged: {
+        if (current && action.name === "read" && !action.running) {
+            const entry = current
+            current = null
+            if (action.ok) {
+                let answer = {}
+                try {
+                    answer = JSON.parse(action.text)
+                } catch (error) {}
+                setResult(entry.path, entry.index, { state: "done", text: qsTr("%n lines", "", answer.cues || 0), srt: answer.srt || "" })
+                if (answer.srt)
+                    written = written.concat([answer.srt])
+            } else if (stopping) {
+                setResult(entry.path, entry.index, { state: "skipped", text: qsTr("Stopped"), srt: "" })
+            } else {
+                setResult(entry.path, entry.index, { state: "failed", text: action.text, srt: "" })
+            }
+            finishedTracks += 1
+            Qt.callLater(runNext)
+        } else if (current && action.running) {
+            Qt.callLater(showActivity)
+        }
+    }
+
+    function showActivity() {
+        if (reading && typeof host.setActivity === "function")
+            host.setActivity(qsTr("Reading subtitles"), overallProgress)
+    }
+
+    function finish() {
+        const wasStopped = stopping
+        reading = false
+        stopping = false
+        current = null
+        if (typeof host.setActivity === "function")
+            host.setActivity("")
+        for (const name in results)
+            if (results[name].state === "waiting") {
+                const parts = name.split("|")
+                setResult(parts.slice(0, -1).join("|"), parseInt(parts[parts.length - 1]), { state: "", text: "", srt: "" })
+            }
+        const failed = Object.values(results).filter(entry => entry.state === "failed").length
+        if (written.length > 0)
+            host.badgeFiles(written)
+        const parts = []
+        if (written.length > 0)
+            parts.push(qsTr("%n subtitle files written", "", written.length))
+        if (failed > 0)
+            parts.push(qsTr("%n failed", "", failed))
+        if (wasStopped)
+            parts.push(qsTr("stopped"))
+        if (parts.length > 0)
+            host.showMessage(parts.join(" · ") + ".", failed > 0 ? "bad" : wasStopped ? "warning" : "good", failed > 0 ? 6000 : 3500)
+        if (!wasStopped && written.length > 0)
+            host.notify(qsTr("Subtext"), qsTr("%n subtitle files are ready.", "", written.length))
+        if (!wasStopped && written.length > 0 && saved.reviewWhenDone === true)
+            review()
+    }
+
+    function review() {
+        const files = Object.values(results).filter(entry => entry.state === "done" && entry.srt).map(entry => entry.srt)
+        if (files.length > 0 && !host.fixSubtitles(files, fixes))
+            host.showMessage(qsTr("Those subtitle files are gone."), "warning")
+    }
+
+    readonly property int doneCount: Object.values(results).filter(entry => entry.state === "done" && entry.srt).length
+
+    function pillLevel(state) {
+        return state === "done" ? "good" : state === "failed" ? "bad" : state === "reading" ? "info"
+            : state === "skipped" ? "warning" : "muted"
+    }
+
+    function pillText(result) {
+        if (result.state === "reading")
+            return action.progress >= 0 ? qsTr("Reading %1%").arg(Math.round(action.progress * 100)) : qsTr("Reading")
+        if (result.state === "done")
+            return result.text
+        if (result.state === "failed")
+            return qsTr("Failed")
+        if (result.state === "waiting")
+            return qsTr("Waiting")
+        if (result.state === "skipped")
+            return result.text
+        return ""
+    }
+
+    Component.onCompleted: refreshTools()
+
+    DropArea {
+        id: dropArea
+        anchors.fill: parent
+        enabled: root.supported && !root.reading && !root.showSettings
+        onDropped: drop => {
+            if (root.host.queueFiles(drop.urls))
+                drop.accept(Qt.CopyAction)
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        // Header: logo, name, tagline, then settings and about.
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.margins: 16
+            Layout.bottomMargin: 10
+            spacing: 10
+            Image {
+                source: Qt.resolvedUrl("logo.svg")
+                sourceSize: Qt.size(36, 36)
+                Layout.preferredWidth: 36
+                Layout.preferredHeight: 36
+            }
+            ColumnLayout {
+                spacing: 1
+                RowLayout {
+                    spacing: 8
+                    Text {
+                        text: "Subtext"
+                        color: theme.text
+                        font.pixelSize: 20
+                        font.weight: Font.DemiBold
+                    }
+                    Rectangle {
+                        implicitWidth: betaText.implicitWidth + 12
+                        implicitHeight: 16
+                        radius: 4 * theme.corner
+                        color: Qt.rgba(theme.warning.r, theme.warning.g, theme.warning.b, 0.16)
+                        Text {
+                            id: betaText
+                            anchors.centerIn: parent
+                            text: qsTr("BETA")
+                            color: theme.warning
+                            font.pixelSize: 9
+                            font.weight: Font.Bold
+                            font.letterSpacing: 0.6
+                        }
+                        ToolTip.visible: betaMouse.containsMouse
+                        ToolTip.text: qsTr("Subtext is new. Check what it reads before relying on it.")
+                        MouseArea { id: betaMouse; anchors.fill: parent; hoverEnabled: true }
+                    }
+                }
+                Text {
+                    text: qsTr("Picture subtitles, read as text.")
+                    color: theme.muted
+                    font.pixelSize: 12
+                }
+            }
+            Item { Layout.fillWidth: true }
+            ActionButton {
+                objectName: "subtextSettings"
+                iconName: "settings"
+                primary: root.showSettings
+                tip: root.showSettings ? qsTr("Back to the videos") : qsTr("Settings")
+                Accessible.name: tip
+                onClicked: root.showSettings = !root.showSettings
+            }
+            AboutButton {
+                objectName: "subtextAbout"
+                license: "MIT"
+                Text {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: theme.muted
+                    font.pixelSize: 12
+                    text: qsTr("Reads Blu-ray (PGS) and DVD (VobSub) picture subtitles and saves them as SRT files beside the video.")
+                }
+                Text {
+                    objectName: "tesseractCredit"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: theme.muted
+                    linkColor: theme.accent
+                    font.pixelSize: 12
+                    textFormat: Text.StyledText
+                    text: qsTr("Text is read with %1 (%2), free software under the Apache License 2.0. Tesseract is installed separately and is not included with Subtext.")
+                        .arg(root.toolInfo.version ? qsTr("Tesseract OCR %1").arg(root.toolInfo.version) : qsTr("Tesseract OCR"))
+                        .arg("<a href='https://github.com/tesseract-ocr/tesseract'>github.com/tesseract-ocr/tesseract</a>")
+                    onLinkActivated: link => Qt.openUrlExternally(link)
+                    HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                }
+            }
+        }
+
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.border }
+
+        // Settings, in place of the videos while open.
+        Flickable {
+            id: settingsView
+            visible: root.showSettings
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            contentWidth: width
+            contentHeight: settingsColumn.implicitHeight + 32
+            ScrollBar.vertical: MediaScrollBar {}
+            FastWheel { flickable: settingsView }
+
+            ColumnLayout {
+                id: settingsColumn
+                x: 16
+                y: 16
+                width: settingsView.width - 32
+                spacing: 12
+
+                Card {
+                    Layout.fillWidth: true
+                    title: qsTr("Reading")
+                    description: qsTr("Subtext needs Tesseract OCR and the language data for each language it reads.")
+                    Labeled {
+                        Layout.fillWidth: true
+                        label: qsTr("Tesseract")
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            FormTextField {
+                                id: tesseractField
+                                objectName: "tesseractPath"
+                                Layout.fillWidth: true
+                                text: root.saved.tesseract || ""
+                                placeholderText: root.toolInfo.tesseract || qsTr("Not found")
+                                onEditingFinished: if (text !== (root.saved.tesseract || "")) root.saveSetting("tesseract", text.trim())
+                            }
+                            ActionButton {
+                                text: qsTr("Browse…")
+                                iconName: "folder"
+                                onClicked: {
+                                    const chosen = root.host.chooseFile(qsTr("Choose Tesseract"), root.toolInfo.tesseract || "~")
+                                    if (chosen)
+                                        root.saveSetting("tesseract", chosen)
+                                }
+                            }
+                        }
+                    }
+                    Hint {
+                        Layout.fillWidth: true
+                        color: root.toolInfo.tesseract ? theme.muted : theme.bad
+                        text: root.toolInfo.tesseract
+                            ? qsTr("Languages installed: %1.").arg(root.toolInfo.languages.join(", ") || qsTr("none"))
+                            : qsTr("Tesseract was not found. Install it from your package manager, Homebrew, or the Tesseract installer for Windows, or choose it here.")
+                    }
+                    Labeled {
+                        label: qsTr("When a track's language isn't installed or is unknown")
+                        FormSelect {
+                            objectName: "fallbackLanguage"
+                            readonly property var codes: root.toolInfo.languages.length > 0 ? root.toolInfo.languages : ["eng"]
+                            model: codes.map(code => ({ text: code, value: code }))
+                            currentIndex: Math.max(0, codes.indexOf(root.saved.fallbackLanguage || "eng"))
+                            onActivated: root.saveSetting("fallbackLanguage", currentValue)
+                        }
+                    }
+                    FormSwitch {
+                        objectName: "overwriteSubtitles"
+                        Layout.fillWidth: true
+                        text: qsTr("Replace subtitle files already there")
+                        checked: root.saved.overwrite === true
+                        onToggled: root.saveSetting("overwrite", checked)
+                    }
+                    FormSwitch {
+                        objectName: "reviewWhenDone"
+                        Layout.fillWidth: true
+                        text: qsTr("Open Clean up subtitles when reading finishes")
+                        checked: root.saved.reviewWhenDone === true
+                        onToggled: root.saveSetting("reviewWhenDone", checked)
+                    }
+                    Hint {
+                        Layout.fillWidth: true
+                        text: qsTr("Subtitles are saved beside each video, named like it, such as Movie.en.srt or Movie.en.forced.srt.")
+                    }
+                }
+
+                Card {
+                    visible: !!root.job.app && root.job.app.supported === true
+                    Layout.fillWidth: true
+                    title: qsTr("Open as an app")
+                    description: qsTr("Add Subtext to your app launcher to open it on its own, without the MediaFlo window. MediaFlo waits in the system tray meanwhile.")
+                    FormSwitch {
+                        id: appSwitch
+                        objectName: "subtextApp"
+                        Layout.fillWidth: true
+                        text: qsTr("Subtext in the app launcher")
+                        checked: !!root.job.app && root.job.app.added === true
+                        onToggled: {
+                            appProblem.text = root.host.setAppLauncher(checked)
+                            checked = Qt.binding(() => !!root.job.app && root.job.app.added === true)
+                        }
+                    }
+                    Hint {
+                        id: appProblem
+                        visible: text !== ""
+                        color: theme.warning
+                    }
+                }
+            }
+        }
+
+        // Older MediaFlo: no worker actions.
+        EmptyState {
+            visible: !root.showSettings && !root.supported
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            iconName: "warning"
+            title: qsTr("Subtext needs a newer MediaFlo")
+            hint: qsTr("Update MediaFlo to 1.14.7 or later to read subtitles.")
+        }
+
+        // The videos, empty.
+        EmptyState {
+            objectName: "subtextEmpty"
+            visible: !root.showSettings && root.supported && root.inputs.length === 0
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: 16
+            iconName: "video"
+            busy: root.scanning
+            title: root.scanning ? qsTr("Looking for subtitles…") : qsTr("No videos yet")
+            hint: qsTr("Add MKV or MP4 files, .m2ts clips, or a Blu-ray folder, or drop them here.")
+            dropTarget: true
+            dropping: dropArea.containsDrag
+            dropTitle: qsTr("Drop to add")
+            ActionButton { text: qsTr("Add videos"); iconName: "add"; primary: true; onClicked: root.host.pickFiles() }
+            ActionButton { text: qsTr("Add folder"); iconName: "folder"; onClicked: root.host.pickFolder() }
+        }
+
+        // The videos and their picture subtitle tracks.
+        ListView {
+            id: videoList
+            objectName: "subtextVideos"
+            visible: !root.showSettings && root.supported && root.inputs.length > 0
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.topMargin: 12
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            clip: true
+            spacing: 8
+            boundsBehavior: Flickable.StopAtBounds
+            model: root.inputs
+            ScrollBar.vertical: MediaScrollBar {}
+            FastWheel { flickable: videoList; enabled: videoList.contentHeight > videoList.height }
+
+            Rectangle {
+                anchors.fill: parent
+                visible: dropArea.containsDrag
+                color: "transparent"
+                border.width: 2
+                border.color: theme.accent
+                radius: 10 * theme.corner
+                z: 5
+            }
+
+            delegate: Rectangle {
+                id: videoCard
+                required property var modelData
+                required property int index
+                readonly property var tracks: root.pictureTracks(modelData)
+                width: videoList.width
+                implicitHeight: videoColumn.implicitHeight + 24
+                radius: 10 * theme.corner
+                color: theme.panel
+                border.color: theme.border
+
+                ColumnLayout {
+                    id: videoColumn
+                    x: 14
+                    y: 12
+                    width: parent.width - 28
+                    spacing: 6
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text {
+                                Layout.fillWidth: true
+                                text: videoCard.modelData.name
+                                color: theme.text
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                                elide: Text.ElideMiddle
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: videoCard.modelData.summary || ""
+                                color: theme.muted
+                                font.pixelSize: 11
+                                elide: Text.ElideRight
+                            }
+                        }
+                        ActionButton {
+                            iconName: "remove"
+                            enabled: !root.reading
+                            tip: qsTr("Remove from the list")
+                            Accessible.name: tip
+                            onClicked: root.host.remove(videoCard.index)
+                        }
+                    }
+                    Text {
+                        visible: videoCard.tracks.length === 0
+                        Layout.fillWidth: true
+                        text: qsTr("No picture subtitles. Text subtitles need no reading.")
+                        color: theme.muted
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+                    Repeater {
+                        model: videoCard.tracks
+                        delegate: RowLayout {
+                            id: trackRow
+                            required property var modelData
+                            readonly property string trackKey: root.key(videoCard.modelData.path, modelData.index)
+                            readonly property var result: root.results[trackKey] || ({ state: "", text: "", srt: "" })
+                            Layout.fillWidth: true
+                            spacing: 8
+                            CheckBox {
+                                id: trackCheck
+                                Layout.fillWidth: true
+                                enabled: !root.reading
+                                checked: !root.skipped[trackRow.trackKey]
+                                text: root.trackText(trackRow.modelData)
+                                onToggled: root.toggleTrack(videoCard.modelData.path, trackRow.modelData.index, checked)
+                                opacity: enabled ? 1 : 0.6
+                                spacing: 8
+                                indicator: Rectangle {
+                                    x: trackCheck.leftPadding
+                                    y: (trackCheck.height - height) / 2
+                                    width: 18
+                                    height: 18
+                                    radius: 5 * theme.corner
+                                    color: trackCheck.checked ? theme.accent : trackCheck.hovered ? theme.raised : theme.window
+                                    border.width: trackCheck.visualFocus ? 2 : trackCheck.checked ? 0 : 1
+                                    border.color: trackCheck.visualFocus ? theme.text : theme.border
+                                    Glyph {
+                                        anchors.centerIn: parent
+                                        width: 12
+                                        height: 12
+                                        visible: trackCheck.checked
+                                        iconName: "check"
+                                        ink: theme.accentText
+                                    }
+                                }
+                                contentItem: Text {
+                                    leftPadding: trackCheck.indicator.width + 8
+                                    text: trackCheck.text
+                                    color: theme.text
+                                    font.pixelSize: 12
+                                    elide: Text.ElideRight
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
+                            StatusPill {
+                                visible: label !== ""
+                                label: root.pillText(trackRow.result)
+                                level: root.pillLevel(trackRow.result.state)
+                                ToolTip.visible: trackRow.result.state === "failed" && pillMouse.containsMouse
+                                ToolTip.text: trackRow.result.text
+                                MouseArea { id: pillMouse; anchors.fill: parent; hoverEnabled: true }
+                            }
+                        }
+                    }
+                }
+            }
+            footer: Item { width: 1; height: 8 }
+        }
+
+        // Footer: progress, then the actions.
+        Rectangle {
+            id: footerBar
+            Layout.fillWidth: true
+            implicitHeight: footerRow.implicitHeight + 24
+            color: theme.panel
+            visible: !root.showSettings && root.supported
+            Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: theme.border }
+            RowLayout {
+                id: footerRow
+                anchors.fill: parent
+                anchors.margins: 12
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                spacing: 8
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Text {
+                        Layout.fillWidth: true
+                        color: theme.muted
+                        font.pixelSize: 12
+                        elide: Text.ElideRight
+                        text: root.reading ? (root.action.text || qsTr("Starting…"))
+                            : root.pictureTrackCount === 0 ? qsTr("Add videos with Blu-ray or DVD subtitles.")
+                            : root.chosenJobs.length === 0 && root.doneCount > 0 ? qsTr("%n subtitle files written", "", root.doneCount)
+                            : qsTr("%n tracks to read", "", root.chosenJobs.length)
+                    }
+                    MediaProgressBar {
+                        visible: root.reading
+                        Layout.fillWidth: true
+                        from: 0
+                        to: 1
+                        value: root.overallProgress
+                        indeterminate: root.action.progress < 0 && root.finishedTracks === 0
+                        Accessible.name: qsTr("Reading progress")
+                    }
+                }
+                ActionButton {
+                    visible: root.wide && root.inputs.length > 0
+                    text: qsTr("Add videos")
+                    iconName: "add"
+                    enabled: !root.reading
+                    onClicked: root.host.pickFiles()
+                }
+                ActionButton {
+                    objectName: "subtextReview"
+                    text: qsTr("Review and fix…")
+                    iconName: "wand"
+                    enabled: !root.reading && root.doneCount > 0
+                    tip: qsTr("Open the written subtitles in Clean up subtitles")
+                    onClicked: root.review()
+                }
+                ActionButton {
+                    objectName: "subtextStart"
+                    primary: !root.reading
+                    danger: root.reading
+                    text: root.reading ? qsTr("Stop") : qsTr("Read subtitles")
+                    iconName: root.reading ? "stop" : "play"
+                    enabled: root.reading ? !root.stopping : root.chosenJobs.length > 0 && !root.scanning
+                    onClicked: root.reading ? root.stop() : root.start()
+                }
+            }
+        }
+    }
+}
