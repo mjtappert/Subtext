@@ -115,6 +115,11 @@ class SubtextTests(unittest.TestCase):
         self.assertEqual(subtext.subtitle_path("/v/Movie (2020).mkv", "eng", False).name, "Movie (2020).en.srt")
         self.assertEqual(subtext.subtitle_path("/v/Movie.mkv", "fre", True).name, "Movie.fr.forced.srt")
         self.assertEqual(subtext.subtitle_path("/v/Movie.mkv", "und", False).name, "Movie.srt")
+        self.assertEqual(subtext.subtitle_path("/v/Movie.mkv", "eng", False, "/out"), Path("/out/Movie.en.srt"))
+        clip = "/v/Harbor Lights (2019)/BDMV/STREAM/00800.m2ts"
+        self.assertEqual(subtext.subtitle_path(clip, "eng", False), Path("/v/Harbor Lights (2019)/Harbor Lights (2019) - 00800.en.srt"))
+        self.assertEqual(subtext.subtitle_path(clip, "eng", False, "/out", "Harbor Lights (2019)"),
+                         Path("/out/Harbor Lights (2019).en.srt"))
         self.assertEqual(subtext.tidy(" |  think so.\n\n| was there \f"), "I think so.\nI was there")
 
     @unittest.skipUnless(TOOLS, "needs ffmpeg, ffprobe, and tesseract")
@@ -135,15 +140,17 @@ class SubtextTests(unittest.TestCase):
             # FFmpeg's DVD encoder drops the end times, so only the Blu-ray track keeps them.
             for track, name, timing in zip(tracks, ("Harbor.en.srt", "Harbor.en.forced.srt"),
                                            ("00:00:01,000 --> 00:00:03,500", "00:00:01,000 --> 00:00:04,000")):
-                result = json.loads(subtext.action("read", {"path": str(video), **track}, host))
-                self.assertEqual(Path(result["srt"]).name, name)
+                result = json.loads(subtext.action("read", {"path": str(video), **track, "folder": str(root / "out")}, host))
+                self.assertEqual(Path(result["srt"]), root / "out" / name)
                 text = Path(result["srt"]).read_text(encoding="utf-8")
                 self.assertIn(timing, text)
                 self.assertIn("Where are you going?", text)
                 self.assertIn("harbor, before dark", text)
             self.assertEqual(host.reports[-1][1], 1.0)
             with self.assertRaisesRegex(RuntimeError, "already there"):
-                subtext.action("read", {"path": str(video), **tracks[0]}, host)
+                subtext.action("read", {"path": str(video), **tracks[0], "folder": str(root / "out")}, host)
+            beside = json.loads(subtext.action("read", {"path": str(video), **tracks[0], "saveTo": "beside"}, host))
+            self.assertEqual(Path(beside["srt"]), root / "Harbor.en.srt")
             host.cancelled.set()
             with self.assertRaisesRegex(RuntimeError, "Stopped"):
                 subtext.action("read", {"path": str(video), **tracks[0], "overwrite": True}, host)

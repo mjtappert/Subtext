@@ -10,7 +10,7 @@
   "entry": "Subtext.qml",
   "worker": "subtext.py",
   "updates": "mjtappert/Subtext",
-  "color": "#c99a12",
+  "color": "#ea6a1f",
   "badge": "OCR",
   "tray": true,
   "app": true,

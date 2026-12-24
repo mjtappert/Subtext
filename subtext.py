@@ -55,7 +55,7 @@ def program(name, chosen=""):
     return ""
 
 
-def tools(options, memory):
+def tools(options, memory, host=None):
     """{"ffmpeg", "ffprobe", "tesseract": paths or "", "version": Tesseract's version or "", "languages": its installed
     languages}. These are kept in `memory` until the chosen Tesseract changes, as asking for them takes a moment."""
     tesseract = program("tesseract", options.get("tesseract", ""))
@@ -73,8 +73,11 @@ def tools(options, memory):
             except (OSError, subprocess.SubprocessError):
                 pass
         memory[key] = {"languages": languages, "version": version}
-    return {"ffmpeg": program("ffmpeg", options.get("ffmpeg", "")), "ffprobe": program("ffprobe", options.get("ffprobe", "")),
-            "tesseract": tesseract, **memory[key]}
+    # MediaFlo 1.14.7+ shares the FFmpeg it uses, which may be its own copy rather than one on PATH.
+    shared = getattr(host, "tool", None)
+    return {"ffmpeg": program("ffmpeg", options.get("ffmpeg") or (shared("ffmpeg") if shared else "")),
+            "ffprobe": program("ffprobe", options.get("ffprobe") or (shared("ffprobe") if shared else "")),
+            "tesseract": tesseract, "defaultFolder": default_folder(), **memory[key]}
 
 
 # Finding the picture subtitles in a video.
@@ -426,26 +429,46 @@ def render(found):
                    for number, (start, end, text) in enumerate(found, 1))
 
 
-def subtitle_path(video, language, forced):
-    """Where the subtitles go: beside the video, named like it, as Movie.en.srt or Movie.en.forced.srt."""
+def default_folder():
+    """Where subtitles go unless another folder is chosen: a Subtext folder in the user's videos folder."""
+    return str(Path.home() / ("Movies" if sys.platform == "darwin" else "Videos") / "Subtext")
+
+
+def disc_root(video):
+    """The backup folder holding a disc's BDMV or VIDEO_TS folder, for a video inside one, otherwise None."""
+    for parent in Path(video).parents:
+        if parent.name.upper() in ("BDMV", "VIDEO_TS"):
+            return parent.parent
+    return None
+
+
+def subtitle_path(video, language, forced, folder=None, name=""):
+    """Where the subtitles go, named like the video, as Movie.en.srt or Movie.en.forced.srt: in `folder`, or beside
+    the video when it is None. A disc's clips are named after the disc's folder, as "Movie - 00800", or `name`, and
+    are never put inside the disc's own folders."""
+    video = Path(video)
+    disc = disc_root(video)
+    stem = name or (f"{disc.name} - {video.stem}" if disc and disc.name else video.stem)
     short = LANGUAGES.get(language, (language if len(language) == 2 else "", ""))[0]
-    parts = [Path(video).stem] + ([short] if short else []) + (["forced"] if forced else [])
-    return Path(video).with_name(".".join(parts) + ".srt")
+    parts = [stem] + ([short] if short else []) + (["forced"] if forced else [])
+    where = Path(folder).expanduser() if folder is not None else disc or video.parent
+    return where / (".".join(parts) + ".srt")
 
 
 def read_track(options, host):
     """Reads one picture subtitle track and writes its SRT. Returns {"srt", "cues", "language"}."""
     path, index, kind = Path(options["path"]), int(options["index"]), options.get("kind", "PGS")
-    found = tools(options, host.memory)
+    found = tools(options, host.memory, host)
     if not found["tesseract"]:
-        raise RuntimeError("Tesseract was not found. Install Tesseract OCR, or choose it in Subtext's settings.")
+        raise RuntimeError("Tesseract was not found. Subtext's settings link to the Tesseract install guide.")
     if not found["ffmpeg"] or not found["ffprobe"]:
-        raise RuntimeError("FFmpeg was not found. Install FFmpeg, or choose it in Subtext's settings.")
+        raise RuntimeError("FFmpeg was not found. Install FFmpeg.")
     language = options.get("language") or "und"
     reading = LANGUAGES.get(language, ("", ""))[1] or options.get("fallbackLanguage") or "eng"
     if found["languages"] and reading not in found["languages"]:
         reading = options.get("fallbackLanguage") or "eng"
-    target = subtitle_path(path, language, bool(options.get("forced")))
+    folder = None if options.get("saveTo") == "beside" else (options.get("folder") or default_folder())
+    target = subtitle_path(path, language, bool(options.get("forced")), folder, options.get("name") or "")
     if target.exists() and not options.get("overwrite"):
         raise RuntimeError(f"{target.name} is already there. Turn on Replace subtitles already there to replace it.")
     cancelled = host.cancelled
@@ -478,6 +501,7 @@ def read_track(options, host):
     found_cues = cues(events, joined)
     if not found_cues:
         raise RuntimeError("No text could be read from that track.")
+    target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(f".{target.name}.part")
     temporary.write_text(render(found_cues), encoding="utf-8")
     os.replace(temporary, target)
@@ -488,7 +512,7 @@ def read_track(options, host):
 
 def action(name, options, host):
     if name == "scan":
-        ffprobe = tools(options, host.memory)["ffprobe"]
+        ffprobe = tools(options, host.memory, host)["ffprobe"]
         videos = []
         for path in options.get("paths") or []:
             try:
@@ -506,5 +530,5 @@ def action(name, options, host):
 
 def query(name, options, host):
     if name == "tools":
-        return json.dumps(tools(options, host.memory))
+        return json.dumps(tools(options, host.memory, host))
     return ""

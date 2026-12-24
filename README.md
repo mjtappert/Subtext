@@ -1,0 +1,69 @@
+# Subtext
+
+**Picture subtitles, read as text.**
+
+> **Beta.** Subtext is early in development. Check the subtitles it writes before you rely on them.
+> MediaFlo shows an orange **BETA** badge beside it in Settings and in Subtext's window.
+
+![Subtext after reading three tracks](docs/screenshots/done-light.png)
+
+Subtext is a [MediaFlo](https://github.com/mjtappert/MediaFlo) plugin that turns the picture subtitles on Blu-rays
+(PGS) and DVDs (VobSub) into SRT text subtitles, with optical character recognition (OCR) from
+[Tesseract](https://github.com/tesseract-ocr/tesseract).
+
+It needs **MediaFlo 1.14.7 or later**.
+
+## Install
+
+1. In MediaFlo, open **Settings → Plugins → Install a plugin** and enter `mjtappert/Subtext`, or install the `.zip`
+   from the latest [release](https://github.com/mjtappert/Subtext/releases).
+2. Install **Tesseract OCR** and the language data for the languages you read. The
+   [Tesseract install guide](https://tesseract-ocr.github.io/tessdoc/Installation.html) covers every system, and
+   Subtext's settings link to it:
+   - **Linux:** the `tesseract` (or `tesseract-ocr`) package, plus a language package for each language, such as
+     `tesseract-ocr-fra` (Debian, Ubuntu) or `tesseract-data-fra` (Arch).
+   - **macOS:** `brew install tesseract tesseract-lang`.
+   - **Windows:** the installer linked from the install guide. Tick the languages you need while installing.
+
+Subtext finds Tesseract on your PATH or in its usual install folders, or you can choose it in Subtext's settings. It
+uses the FFmpeg that MediaFlo uses.
+
+## Use
+
+1. Open **Subtext** from MediaFlo's main window.
+2. Add videos or drop them on the window: MKV, MP4, M2TS, or a Blu-ray backup folder (the one holding `BDMV`). Subtext
+   lists each video's picture subtitle tracks with their language and whether they are forced.
+3. Untick any tracks you don't want, then click **Read subtitles**.
+
+Each track becomes an SRT named like its video, such as `Movie.en.srt` or `Movie.en.forced.srt`. A Blu-ray backup's
+subtitles are named after its folder, such as `Harbor Lights (2019).en.srt`, or `Harbor Lights (2019) - 00800.en.srt`
+when the disc has several main clips.
+
+Click **Review and fix…** to open the subtitles in MediaFlo's **Clean up subtitles** window, with OCR fixes, spelling,
+spacing, and line-break fixes already ticked. Turn on **Open Clean up subtitles when reading finishes** to do this
+every time.
+
+## Settings
+
+![Subtext's settings](docs/screenshots/settings-light.png)
+
+- **Tesseract:** the Tesseract program, if Subtext doesn't find it, and the languages it has.
+- **When a track's language isn't installed or is unknown:** the language Tesseract reads those tracks with.
+- **Replace subtitle files already there:** off by default, so Subtext never overwrites an existing SRT.
+- **Save subtitles to:** a folder, by default `Videos/Subtext` (`Movies/Subtext` on macOS), or beside each video.
+  Beside a Blu-ray backup means in its folder, beside `BDMV`, never inside the disc's own folders.
+- **Open as an app:** adds Subtext to your app launcher.
+
+## Not yet
+
+- DVD backup folders (`VIDEO_TS`). DVD subtitles inside MKV or MP4 files work.
+- Text from real DVDs has had less testing than Blu-ray text.
+
+## Credits
+
+Text is read with [Tesseract OCR](https://github.com/tesseract-ocr/tesseract), free software under the Apache License
+2.0. Tesseract is installed separately and is not included with Subtext.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

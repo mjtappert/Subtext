@@ -106,9 +106,22 @@ Rectangle {
         for (const row of inputs)
             for (const track of pictureTracks(row))
                 if (!skipped[key(row.path, track.index)] && (results[key(row.path, track.index)] || {}).state !== "done")
-                    found.push(Object.assign({ path: row.path }, track))
+                    found.push(Object.assign({ path: row.path, name: discName(row) }, track))
         return found
     }
+
+    // A disc's only main clip is named after the disc's folder; with several, Subtext adds each clip's name.
+    function discRoot(path) {
+        const match = String(path).match(/^(.*)[\\/]BDMV[\\/]STREAM[\\/][^\\/]+$/i)
+        return match ? match[1] : ""
+    }
+    function discName(row) {
+        const root = discRoot(row.path)
+        if (!root || inputs.filter(other => discRoot(other.path) === root).length !== 1)
+            return ""
+        return root.split(/[\\/]/).pop()
+    }
+    readonly property string outputFolder: saved.outputFolder || toolInfo.defaultFolder || ""
     readonly property int pictureTrackCount: inputs.reduce((sum, row) => sum + pictureTracks(row).length, 0)
     readonly property real overallProgress: totalTracks > 0
         ? Math.min(1, (finishedTracks + (reading && action.progress >= 0 ? action.progress : 0)) / totalTracks) : 0
@@ -145,7 +158,8 @@ Rectangle {
         const options = {
             path: entry.path, index: entry.index, kind: entry.kind, language: entry.language, forced: entry.forced,
             overwrite: saved.overwrite === true, fallbackLanguage: saved.fallbackLanguage || "eng",
-            tesseract: saved.tesseract || ""
+            tesseract: saved.tesseract || "", saveTo: saved.saveTo === "beside" ? "beside" : "folder",
+            folder: saved.outputFolder || "", name: entry.name
         }
         if (!host.runAction("read", options) && current === entry) {
             current = null
@@ -446,9 +460,55 @@ Rectangle {
                         checked: root.saved.reviewWhenDone === true
                         onToggled: root.saveSetting("reviewWhenDone", checked)
                     }
+                }
+
+                Card {
+                    Layout.fillWidth: true
+                    title: qsTr("Saving")
+                    description: qsTr("Subtitles are named like their video, such as Movie.en.srt or Movie.en.forced.srt. A disc backup's are named after its folder.")
+                    Labeled {
+                        Layout.fillWidth: true
+                        label: qsTr("Save subtitles to")
+                        FormSelect {
+                            objectName: "saveTo"
+                            model: [
+                                { text: qsTr("A folder"), value: "folder" },
+                                { text: qsTr("Beside each video"), value: "beside" }
+                            ]
+                            currentIndex: root.saved.saveTo === "beside" ? 1 : 0
+                            onActivated: root.saveSetting("saveTo", currentValue)
+                        }
+                    }
+                    Labeled {
+                        Layout.fillWidth: true
+                        visible: root.saved.saveTo !== "beside"
+                        label: qsTr("Folder")
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            FormTextField {
+                                objectName: "outputFolder"
+                                Layout.fillWidth: true
+                                text: root.saved.outputFolder || ""
+                                placeholderText: root.toolInfo.defaultFolder || ""
+                                onEditingFinished: if (text !== (root.saved.outputFolder || "")) root.saveSetting("outputFolder", text.trim())
+                            }
+                            ActionButton {
+                                text: qsTr("Browse…")
+                                iconName: "folder"
+                                onClicked: {
+                                    const chosen = root.host.chooseFolder(qsTr("Save subtitles to"), root.outputFolder || "~")
+                                    if (chosen)
+                                        root.saveSetting("outputFolder", chosen)
+                                }
+                            }
+                        }
+                    }
                     Hint {
                         Layout.fillWidth: true
-                        text: qsTr("Subtitles are saved beside each video, named like it, such as Movie.en.srt or Movie.en.forced.srt.")
+                        text: root.saved.saveTo === "beside"
+                            ? qsTr("A disc backup's subtitles go in its folder, beside BDMV, never inside it.")
+                            : qsTr("Subtext makes the folder if it isn't there yet.")
                     }
                 }
 
