@@ -117,7 +117,7 @@ Rectangle {
         if (reading || chosenJobs.length === 0)
             return
         if (!toolInfo.tesseract) {
-            host.showMessage(qsTr("Tesseract was not found. Install Tesseract OCR, or choose it in Subtext's settings."), "bad", 6000)
+            host.showMessage(qsTr("Tesseract was not found. Subtext's settings link to the Tesseract install guide."), "bad", 6000)
             return
         }
         waitingJobs = chosenJobs.slice()
@@ -402,10 +402,25 @@ Rectangle {
                     }
                     Hint {
                         Layout.fillWidth: true
+                        visible: root.toolInfo.tesseract !== ""
+                        text: qsTr("Languages installed: %1.").arg(root.toolInfo.languages.join(", ") || qsTr("none"))
+                    }
+                    Hint {
+                        objectName: "tesseractInstall"
+                        Layout.fillWidth: true
                         color: root.toolInfo.tesseract ? theme.muted : theme.bad
-                        text: root.toolInfo.tesseract
-                            ? qsTr("Languages installed: %1.").arg(root.toolInfo.languages.join(", ") || qsTr("none"))
-                            : qsTr("Tesseract was not found. Install it from your package manager, Homebrew, or the Tesseract installer for Windows, or choose it here.")
+                        linkColor: theme.accent
+                        textFormat: Text.StyledText
+                        readonly property string howTo: Qt.platform.os === "windows"
+                            ? qsTr("On Windows, use the installer linked from the Tesseract install guide and tick the languages you need.")
+                            : Qt.platform.os === "osx"
+                            ? qsTr("On macOS, run <b>brew install tesseract tesseract-lang</b>.")
+                            : qsTr("On Linux, install the <b>tesseract</b> package and a language package for each language, such as <b>tesseract-ocr-fra</b> or <b>tesseract-data-fra</b>.")
+                        text: (root.toolInfo.tesseract ? "" : qsTr("Tesseract was not found. Install it, or choose it above.") + " ")
+                            + howTo + " "
+                            + "<a href='https://tesseract-ocr.github.io/tessdoc/Installation.html'>" + qsTr("Tesseract install guide") + "</a>"
+                        onLinkActivated: link => Qt.openUrlExternally(link)
+                        HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
                     }
                     Labeled {
                         label: qsTr("When a track's language isn't installed or is unknown")
