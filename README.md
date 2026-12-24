@@ -20,11 +20,12 @@ detection, and naming.
    from the latest [release](https://github.com/mjtappert/Subtext/releases).
 2. Install **Tesseract OCR** and the language data for the languages you read. The
    [Tesseract install guide](https://tesseract-ocr.github.io/tessdoc/Installation.html) covers every system, and
-   Subtext's settings link to it:
+   Subtext's settings link to it (on Windows, to the installer page):
    - **Linux:** the `tesseract` (or `tesseract-ocr`) package, plus a language package for each language, such as
      `tesseract-ocr-fra` (Debian, Ubuntu) or `tesseract-data-fra` (Arch).
    - **macOS:** `brew install tesseract tesseract-lang`.
-   - **Windows:** the installer linked from the install guide. Tick the languages you need while installing.
+   - **Windows:** the installer from the [Tesseract for Windows](https://github.com/stweil/tesseract/wiki) page. Tick
+     the languages you need while installing.
 
 Subtext finds Tesseract on your PATH or in its usual install folders, or you can choose it in Subtext's settings. It
 uses the FFmpeg that MediaFlo uses.

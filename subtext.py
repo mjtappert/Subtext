@@ -516,7 +516,7 @@ def read_track(options, host):
     path, index, kind = Path(options["path"]), int(options["index"]), options.get("kind", "PGS")
     found = tools(options, host.memory, host)
     if not found["tesseract"]:
-        raise RuntimeError("Tesseract was not found. Subtext's settings link to the Tesseract install guide.")
+        raise RuntimeError("Tesseract was not found. Subtext's settings show how to install it.")
     if not found["ffmpeg"] or not found["ffprobe"]:
         raise RuntimeError("FFmpeg was not found. Install FFmpeg.")
     language = options.get("language") or "und"

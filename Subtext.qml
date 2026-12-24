@@ -176,7 +176,7 @@ Rectangle {
         if (reading || chosenJobs.length === 0)
             return
         if (!toolInfo.tesseract) {
-            host.showMessage(qsTr("Tesseract was not found. Subtext's settings link to the Tesseract install guide."), "bad", 6000)
+            host.showMessage(qsTr("Tesseract was not found. Subtext's settings show how to install it."), "bad", 6000)
             return
         }
         waitingJobs = chosenJobs.slice()
@@ -573,13 +573,15 @@ Rectangle {
                         linkColor: theme.accent
                         textFormat: Text.StyledText
                         readonly property string howTo: Qt.platform.os === "windows"
-                            ? qsTr("On Windows, use the installer linked from the Tesseract install guide and tick the languages you need.")
+                            ? qsTr("On Windows, download the installer and tick the languages you need while installing.")
                             : Qt.platform.os === "osx"
                             ? qsTr("On macOS, run <b>brew install tesseract tesseract-lang</b>.")
                             : qsTr("On Linux, install the <b>tesseract</b> package and a language package for each language, such as <b>tesseract-ocr-fra</b> or <b>tesseract-data-fra</b>.")
                         text: (root.toolInfo.tesseract ? "" : qsTr("Tesseract was not found. Install it, or choose it above.") + " ")
                             + howTo + " "
-                            + "<a href='https://tesseract-ocr.github.io/tessdoc/Installation.html'>" + qsTr("Tesseract install guide") + "</a>"
+                            + (Qt.platform.os === "windows"
+                               ? "<a href='https://github.com/stweil/tesseract/wiki'>" + qsTr("Tesseract for Windows") + "</a>"
+                               : "<a href='https://tesseract-ocr.github.io/tessdoc/Installation.html'>" + qsTr("Tesseract install guide") + "</a>")
                         onLinkActivated: link => Qt.openUrlExternally(link)
                         HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
                     }
