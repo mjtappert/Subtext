@@ -113,7 +113,64 @@ class MediaFloHost(Host):
         return f".{language}{'.cc' if captions else ''}{'.forced' if forced else ''}.srt"
 
 
+class DataHost(Host):
+    """Like MediaFlo's host, whose data_folder is a property, not a method."""
+
+    def __init__(self, folder):
+        super().__init__()
+        self._folder = folder
+
+    @property
+    def data_folder(self):
+        return self._folder
+
+
+def bar_picture(width=200, height=60, bar=(80, 27, 40, 6), palette=None):
+    """An indexed subtitle picture, transparent but for one bar of white letters."""
+    pixels = bytearray(width * height)
+    left, top, wide, tall = bar
+    for row in range(top, top + tall):
+        pixels[row * width + left:row * width + left + wide] = b"\x01" * wide
+    return (0, 0, width, height, ("dvd", bytes(pixels)), palette or {0: (0, 0, 0, 0), 1: (255, 255, 255, 255)})
+
+
 class SubtextTests(unittest.TestCase):
+    def test_picture_cleanup_crops_and_enlarges_small_text_unless_turned_off(self):
+        off = {"upscale": False, "crop": False, "contrast": False, "invert": False}
+        plain = subtext.ink_picture(bar_picture(), 1, off)
+        self.assertEqual((plain.width(), plain.height()), (232, 92))
+        cleaned = subtext.ink_picture(bar_picture(), 1)
+        self.assertLess(cleaned.width(), plain.width())
+        self.assertGreater(cleaned.height() - 32, 6 + 4)
+        self.assertIsNone(subtext.ink_picture(bar_picture(bar=(0, 0, 0, 0)), 1))
+
+    def test_dark_letters_on_a_light_box_are_turned_around(self):
+        palette = {0: (255, 255, 255, 255), 1: (0, 0, 0, 255)}
+        pixels = bar_picture(palette=palette)[4][1]
+        levels, inverted = subtext.ink_levels(pixels, palette, True, True)
+        self.assertTrue(inverted)
+        self.assertGreater(levels[1], levels[0])
+        self.assertFalse(subtext.ink_levels(pixels, palette, True, False)[1])
+
+    def test_forgetting_pictures_removes_only_kept_folders(self):
+        with tempfile.TemporaryDirectory() as folder:
+            host = DataHost(folder)
+            root = subtext.pictures_root(host)
+            self.assertEqual(root, Path(folder) / "pictures")
+            kept = [root / name for name in ("a", "b", "c")]
+            for place in kept:
+                place.mkdir(parents=True)
+                (place / "pictures.json").write_text("{}")
+            outside = Path(folder) / "elsewhere"
+            outside.mkdir()
+            (outside / "pictures.json").write_text("{}")
+            asked = [str(kept[0] / "pictures.json"), str(outside / "pictures.json")]
+            self.assertEqual(subtext.query("forget", {"pictures": asked}, host), "1")
+            self.assertEqual((kept[0].exists(), outside.exists()), (False, True))
+            os.utime(kept[1], (0, 0))
+            self.assertEqual(subtext.query("forget", {"older": 3600}, host), "1")
+            self.assertEqual([place.exists() for place in kept[1:]], [False, True])
+
     def test_naming_follows_mediaflo_or_the_settings(self):
         with tempfile.TemporaryDirectory() as folder:
             srt = Path(folder) / "track.srt"
@@ -205,6 +262,23 @@ class SubtextTests(unittest.TestCase):
             installed = subtext.tools({}, {}, None)["languages"]
             self.assertEqual((Path(followed["srt"]).name, followed["language"]),
                              ("Harbor.fr.srt", "fra" if "fra" in installed or not installed else "eng"))
+            # Read by two Tesseracts at once, with the pictures kept for review in Subtext's data folder.
+            data = DataHost(str(root / "data"))
+            kept = json.loads(subtext.action("read", {"path": str(video), **tracks[0], "folder": str(root / "kept"),
+                                                      "workers": 2}, data))
+            self.assertIn("Where are you going?", Path(kept["srt"]).read_text(encoding="utf-8"))
+            index = Path(kept["pictures"])
+            self.assertEqual(index.parent.parent, root / "data" / "pictures")
+            cues = json.loads(index.read_text(encoding="utf-8"))["cues"]
+            self.assertEqual([cue["start"] for cue in cues], [1.0, 4.0])
+            for cue in cues:
+                self.assertTrue(all((index.parent / picture[kind]).is_file()
+                                    for picture in cue["pictures"] for kind in ("source", "read")))
+            unkept = json.loads(subtext.action("read", {"path": str(video), **tracks[0], "folder": str(root / "unkept"),
+                                                        "keepPictures": False}, data))
+            self.assertEqual(unkept["pictures"], "")
+            self.assertEqual(subtext.query("forget", {"pictures": [str(index)]}, data), "1")
+            self.assertFalse(index.parent.exists())
             host.cancelled.set()
             with self.assertRaisesRegex(RuntimeError, "Stopped"):
                 subtext.action("read", {"path": str(video), **tracks[0], "overwrite": True}, host)

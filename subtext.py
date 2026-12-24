@@ -2,6 +2,7 @@
 
 MediaFlo runs action() on a worker thread and query() on the main thread. Pictures come out of the video with FFmpeg,
 are decoded here, turned into dark text on white with Qt, and read by Tesseract in batches."""
+import hashlib
 import json
 import os
 import re
@@ -10,10 +11,15 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+from collections import Counter
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
 PICTURE_CODECS = {"hdmv_pgs_subtitle": "PGS", "dvd_subtitle": "DVD"}
 BATCH = 40
+PICTURES_KEPT = 40  # How many tracks' pictures are kept for review, newest first.
 HIDDEN = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
 
 # ISO 639-2 codes as videos name them, to the ISO 639-1 codes subtitle file names use and Tesseract's language names.
@@ -338,24 +344,120 @@ def dvd_events(path, index, ffprobe, cancelled):
 
 # Pictures to text.
 
-def ink_picture(image, scale):
-    """A subtitle picture as dark text on white with a margin, the way Tesseract reads best: bright, opaque colours
-    are the letters, and everything else, outlines and shadows included, is background."""
-    from PySide6.QtCore import Qt
+PREPARING = {"upscale": True, "crop": True, "contrast": True, "invert": True}
+LINE_HEIGHT = 48  # Enlarged text lines are about this tall, which suits Tesseract's LSTM models.
+INK_LEFT = 12     # Pictures with fewer letter pixels than this are blank, and not read.
+
+
+def preparing(options):
+    """Which picture clean-up steps are on, from the read options: all of them unless turned off."""
+    return {step: options.get(step) is not False for step in PREPARING}
+
+
+def otsu(counts):
+    """The level that best splits a histogram of 256 levels in two: midway between the two halves' means at the
+    split where they are furthest apart."""
+    total = sum(counts)
+    weighted = sum(level * count for level, count in enumerate(counts))
+    below = below_weighted = 0
+    best, cut = -1.0, 110
+    for level, count in enumerate(counts):
+        below += count
+        below_weighted += level * count
+        above = total - below
+        if not below or not above:
+            continue
+        dark, light = below_weighted / below, (weighted - below_weighted) / above
+        spread = below * above * (dark - light) ** 2
+        if spread > best:
+            best, cut = spread, (dark + light) / 2
+    return cut
+
+
+def ink_levels(pixels, palette, contrast, invert):
+    """How much of a letter each palette index is, 0 to 255, and whether the picture was dark text on light."""
+    shades = {index: (0.299 * red + 0.587 * green + 0.114 * blue, alpha)
+              for index, (red, green, blue, alpha) in palette.items()}
+    used = Counter(pixels) if contrast or invert else {}
+    if not contrast:
+        # Older Subtext: bright, opaque colours are letters; nothing in between.
+        levels = {index: 255 if alpha >= 128 and luma >= 110 else 0 for index, (luma, alpha) in shades.items()}
+    else:
+        # Each colour as it shows over black, split where the picture's own pixels split best, with a soft edge so
+        # anti-aliased letters stay smooth.
+        seen = {index: luma * alpha / 255 for index, (luma, alpha) in shades.items()}
+        histogram = [0] * 256
+        for index, count in used.items():
+            histogram[min(255, int(seen.get(index, 0)))] += count
+        cut = otsu(histogram) if sum(1 for count in histogram if count) > 1 else 110
+        levels = {index: max(0, min(255, round((value - cut + 24) * 255 / 48))) for index, value in seen.items()}
+    if invert:
+        opaque = sum(count for index, count in used.items() if shades.get(index, (0, 0))[1] >= 128)
+        light = sum(count for index, count in used.items()
+                    if shades.get(index, (0, 0))[1] >= 128 and levels.get(index, 0) >= 128)
+        # Mostly opaque and mostly light: a light box with dark letters on it.
+        if len(pixels) and opaque / len(pixels) > 0.7 and opaque and light / opaque > 0.5:
+            return {index: (255 - levels.get(index, 0)) if alpha >= 128 else 0
+                    for index, (_luma, alpha) in shades.items()}, True
+    return levels, False
+
+
+def ink_rows(mask, width, height):
+    """The rows with letters in them, and the box around the letters as (left, top, right, bottom), or None."""
+    rows, left, right = [], width, -1
+    for row in range(height):
+        line = mask[row * width:(row + 1) * width]
+        first = line.find(1)
+        if first >= 0:
+            rows.append(row)
+            left, right = min(left, first), max(right, line.rfind(1))
+    return rows, ((left, rows[0], right, rows[-1]) if rows else None)
+
+
+def line_height(rows):
+    """The height of the tallest line of text, from the rows with letters in them."""
+    tallest, start = 0, None
+    for previous, row in zip([None] + rows, rows):
+        if previous is None or row - previous > 2:
+            start = row
+        tallest = max(tallest, row - start + 1)
+    return tallest
+
+
+def ink_picture(image, scale, steps=None):
+    """A subtitle picture as dark text on white with a margin, the way Tesseract reads best: the letters dark, and
+    everything else, outlines and shadows included, white. `steps` turns the clean-up in PREPARING on or off. None
+    when the picture has no letters in it."""
+    from PySide6.QtCore import QRect, Qt
     from PySide6.QtGui import QImage, QPainter
 
+    steps = {**PREPARING, **(steps or {})}
     _x, _y, width, height, (kind, data), palette = image
     pixels = pgs_rle(data, width, height) if kind == "pgs" else data
+    levels, _inverted = ink_levels(pixels, palette, steps["contrast"], steps["invert"])
+    mask = pixels.translate(bytes(1 if levels.get(index, 0) >= 128 else 0 for index in range(256)))
+    if mask.count(1) < INK_LEFT:
+        return None
     table = [0xFFFFFFFF] * 256
-    for index, (red, green, blue, alpha) in palette.items():
-        if alpha >= 128 and 0.299 * red + 0.587 * green + 0.114 * blue >= 110:
-            table[index] = 0xFF000000
+    for index, level in levels.items():
+        shade = 255 - level
+        table[index] = 0xFF000000 | shade << 16 | shade << 8 | shade
     picture = QImage(pixels, width, height, width, QImage.Format.Format_Indexed8)
     picture.setColorTable(table)
     picture = picture.convertToFormat(QImage.Format.Format_Grayscale8)
+    rows, box = ink_rows(mask, width, height)
+    if steps["crop"] and box:
+        left, top, right, bottom = box
+        left, top = max(0, left - 2), max(0, top - 2)
+        right, bottom = min(width - 1, right + 2), min(height - 1, bottom + 2)
+        picture = picture.copy(QRect(left, top, right - left + 1, bottom - top + 1))
+    if steps["upscale"]:
+        tall = line_height(rows) * scale
+        if 0 < tall < LINE_HEIGHT * 0.85:
+            scale *= min(3.0, LINE_HEIGHT / tall)
     if scale != 1:
-        picture = picture.scaled(int(width * scale), int(height * scale), Qt.AspectRatioMode.IgnoreAspectRatio,
-                                 Qt.TransformationMode.SmoothTransformation)
+        picture = picture.scaled(round(picture.width() * scale), round(picture.height() * scale),
+                                 Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
     margin = 16
     framed = QImage(picture.width() + margin * 2, picture.height() + margin * 2, QImage.Format.Format_Grayscale8)
     framed.fill(255)
@@ -365,39 +467,175 @@ def ink_picture(image, scale):
     return framed
 
 
+def source_picture(image):
+    """A subtitle picture in its own colours and transparency, as it shows over the video."""
+    from PySide6.QtGui import QImage
+
+    _x, _y, width, height, (kind, data), palette = image
+    pixels = pgs_rle(data, width, height) if kind == "pgs" else data
+    table = [0] * 256
+    for index, (red, green, blue, alpha) in palette.items():
+        table[index] = alpha << 24 | red << 16 | green << 8 | blue
+    picture = QImage(pixels, width, height, width, QImage.Format.Format_Indexed8)
+    picture.setColorTable(table)
+    return picture.convertToFormat(QImage.Format.Format_ARGB32)
+
+
+def pictures_root(host):
+    """Where the pictures subtitles were read from are kept for review: in Subtext's own folder in MediaFlo."""
+    folder = getattr(host, "data_folder", None)
+    folder = folder() if callable(folder) else folder
+    root = Path(folder) if folder else Path(tempfile.gettempdir()) / "subtext"
+    return root / "pictures"
+
+
+def pictures_folder(root, srt):
+    """The folder of one subtitle file's pictures, named from the file's path."""
+    return root / hashlib.sha1(str(Path(srt).resolve()).encode("utf-8")).hexdigest()[:16]
+
+
+def keep_pictures(work, srt, found, owners, pictures, root):
+    """Turn the work folder into the pictures kept for `srt`, with pictures.json listing each subtitle's pictures as
+    MediaFlo's Clean up subtitles reads them, replacing any kept for that file before. Returns the index's path."""
+    listed = []
+    for number, (start, end, _text, events) in enumerate(found, 1):
+        shown = [{"source": f"{place:06d}-source.png", "read": f"{place:06d}.png"}
+                 for place, owner in enumerate(owners) if owner in events and pictures[place] is not None]
+        listed.append({"number": number, "start": round(start, 3), "end": round(end, 3), "pictures": shown})
+    index = {"version": 1, "subtitles": str(srt), "cues": listed}
+    (Path(work) / "pictures.json").write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
+    final = pictures_folder(root, srt)
+    if final.exists():
+        shutil.rmtree(final, ignore_errors=True)
+    os.replace(work, final)
+    kept = sorted((folder for folder in root.iterdir() if folder.is_dir() and not folder.name.startswith(".")),
+                  key=lambda folder: folder.stat().st_mtime, reverse=True)
+    for old in kept[PICTURES_KEPT:]:
+        shutil.rmtree(old, ignore_errors=True)
+    return final / "pictures.json"
+
+
+def forget_pictures(root, indexes=None, older=None):
+    """Delete kept pictures: those listed by the pictures.json files in `indexes`, or with `older`, every folder not
+    touched for that many seconds. Only folders directly in `root` are removed. Returns how many were."""
+    root = Path(root)
+    if not root.is_dir():
+        return 0
+    if indexes is None:
+        now = time.time()
+        folders = [folder for folder in root.iterdir() if folder.is_dir()
+                   and now - folder.stat().st_mtime > (older or 0)]
+    else:
+        folders = [Path(index).parent for index in indexes if index]
+    gone = 0
+    real_root = root.resolve()
+    for folder in folders:
+        try:
+            folder = folder.resolve()
+        except OSError:
+            continue
+        if folder.parent == real_root and folder.is_dir():
+            shutil.rmtree(folder, ignore_errors=True)
+            gone += 1
+    return gone
+
+
 def tidy(text):
-    """Tesseract's text for one picture as subtitle lines: no blank lines or stray spaces, and a lone | read as I."""
+    """Tesseract's text for one picture as subtitle lines: no blank lines or stray spaces, a lone | read as I, and no
+    lines of only stray marks, such as - or ., which are specks rather than words."""
     lines = []
     for line in text.replace("\f", "").splitlines():
         line = re.sub(r"\s+", " ", line).strip()
         line = re.sub(r"(?<![\w|])\|(?=[\s\w'’]|$)", "I", line)
-        if line:
+        if line and (any(character.isalnum() for character in line) or any(note in line for note in "♪♫")):
             lines.append(line)
     return "\n".join(lines)
 
 
-def read_pictures(pictures, tesseract, language, folder, cancelled, progress):
-    """The text Tesseract reads in each QImage, in order, read in batches so progress and cancelling keep up."""
-    texts = []
-    for first in range(0, len(pictures), BATCH):
-        if cancelled.is_set():
-            raise Cancelled()
-        names = []
-        for number, picture in enumerate(pictures[first:first + BATCH], first):
-            name = Path(folder) / f"{number:06d}.png"
-            picture.save(str(name))
-            names.append(str(name))
-        listing = Path(folder) / "pictures.txt"
+def read_pictures(pictures, tesseract, language, folder, cancelled, progress, workers=1, memory=None, keep=False):
+    """The text Tesseract reads in each QImage, in order, read in batches so progress and cancelling keep up. With
+    more than one worker, that many Tesseracts read batches at once. Pictures that are None are blank and read as "".
+    With `keep`, the pictures stay in `folder` as 000012.png, numbered by their place in `pictures`."""
+    workers = max(1, min(4, int(workers or 1)))
+    size = BATCH if workers == 1 else BATCH // 2
+    memory = {} if memory is None else memory
+    texts = [""] * len(pictures)
+    total = sum(1 for picture in pictures if picture is not None)
+    done, lock = [0], threading.Lock()
+    stop = Stops(cancelled)
+    # Tesseract's own threads only compete when several run at once.
+    environment = {**os.environ, "OMP_THREAD_LIMIT": "1"} if workers > 1 else None
+
+    def read(batch, numbers, names):
+        listing = Path(folder) / f"pictures-{batch}.txt"
         listing.write_text("\n".join(names) + "\n", encoding="utf-8")
-        pages = run_cancellable([tesseract, str(listing), "stdout", "-l", language, "--psm", "6"], cancelled).split("\f")
-        texts.extend(tidy(pages[index]) if index < len(pages) else "" for index in range(len(names)))
-        progress(len(texts) / len(pictures))
+        command = [tesseract, str(listing), "stdout", "-l", language, "--psm", "6"]
+        # The LSTM engine reads best; language data without it falls back to Tesseract's own choice.
+        if memory.get(("legacy", tesseract, language)):
+            output = run_cancellable(command, stop, environment)
+        else:
+            try:
+                output = run_cancellable(command + ["--oem", "1"], stop, environment)
+            except RuntimeError:
+                output = run_cancellable(command, stop, environment)
+                memory[("legacy", tesseract, language)] = True
+        pages = output.split("\f")
+        for place, number in enumerate(numbers):
+            texts[number] = tidy(pages[place]) if place < len(pages) else ""
+            if not keep:
+                Path(names[place]).unlink(missing_ok=True)
+        listing.unlink(missing_ok=True)
+        with lock:
+            done[0] += len(numbers)
+            progress(done[0] / total if total else 1)
+
+    if not total:
+        progress(1)
+        return texts
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        running, numbers, names, batch = set(), [], [], 0
+        try:
+            for number, picture in enumerate(pictures):
+                if stop.is_set():
+                    raise Cancelled()
+                if picture is not None:
+                    # QImages are saved here, on the thread that made them; only Tesseract runs in the pool.
+                    name = Path(folder) / f"{number:06d}.png"
+                    picture.save(str(name))
+                    numbers.append(number)
+                    names.append(str(name))
+                if numbers and (len(numbers) == size or number == len(pictures) - 1):
+                    running.add(pool.submit(read, batch, numbers, names))
+                    numbers, names, batch = [], [], batch + 1
+                    while len(running) >= workers * 2:
+                        finished, running = wait(running, return_when=FIRST_COMPLETED)
+                        for future in finished:
+                            future.result()
+            for future in running:
+                future.result()
+        except BaseException:
+            stop.set()
+            raise
     return texts
 
 
-def run_cancellable(command, cancelled):
+class Stops:
+    """Set when MediaFlo cancels, or when one of several Tesseracts fails and the others should stop too."""
+
+    def __init__(self, cancelled):
+        self.cancelled, self.own = cancelled, threading.Event()
+
+    def is_set(self):
+        return self.cancelled.is_set() or self.own.is_set()
+
+    def set(self):
+        self.own.set()
+
+
+def run_cancellable(command, cancelled, environment=None):
     """A program's output, stopping it when `cancelled` is set."""
-    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **HIDDEN)
+    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               env=environment, **HIDDEN)
     while True:
         try:
             output, errors = process.communicate(timeout=0.25)
@@ -425,15 +663,20 @@ def srt_time(seconds):
 def cues(events, texts):
     """[(start, end, text)] from events and their texts: empty ones dropped, and a subtitle shown again straight after
     itself, as fades do, joined into one."""
+    return [(start, end, text) for start, end, text, _numbers in sourced_cues(events, texts)]
+
+
+def sourced_cues(events, texts):
+    """Like cues(), with the numbers of the events each cue was read from: [(start, end, text, [event numbers])]."""
     found = []
-    for event, text in zip(events, texts):
+    for number, (event, text) in enumerate(zip(events, texts)):
         if not text:
             continue
         end = event["end"] if event["end"] is not None else event["start"] + 4
         if found and found[-1][2] == text and event["start"] - found[-1][1] < 0.05:
-            found[-1] = (found[-1][0], end, text)
+            found[-1] = (found[-1][0], end, text, found[-1][3] + [number])
         else:
-            found.append((event["start"], end, text))
+            found.append((event["start"], end, text, [number]))
     return found
 
 
@@ -552,21 +795,42 @@ def read_track(options, host):
             raise RuntimeError("That track has no subtitles to read.")
         status = f"Reading {len(events)} subtitles in {path.name}"
         host.report(status, 0.1)
+        steps = preparing(options)
+        # The pictures are kept for review in Clean up subtitles, unless turned off.
+        keep = options.get("keepPictures") is not False
+        root = pictures_root(host) if keep else None
+        work = Path(folder)
+        if keep:
+            root.mkdir(parents=True, exist_ok=True)
+            work = Path(tempfile.mkdtemp(prefix=".part-", dir=root))
         pictures, owners = [], []
-        for number, event in enumerate(events):
-            if cancelled.is_set():
-                raise Cancelled()
-            for image in sorted(event["images"], key=lambda image: image[1]):
-                pictures.append(ink_picture(image, scale))
-                owners.append(number)
-        texts = read_pictures(pictures, found["tesseract"], reading, folder, cancelled,
-                              lambda done: host.report(status, 0.1 + 0.9 * done))
+        try:
+            for number, event in enumerate(events):
+                if cancelled.is_set():
+                    raise Cancelled()
+                # Top to bottom, then left to right, as the text reads.
+                for image in sorted(event["images"], key=lambda image: (image[1], image[0])):
+                    picture = ink_picture(image, scale, steps)
+                    if keep and picture is not None:
+                        source_picture(image).save(str(work / f"{len(pictures):06d}-source.png"))
+                    pictures.append(picture)
+                    owners.append(number)
+            texts = read_pictures(pictures, found["tesseract"], reading, str(work), cancelled,
+                                  lambda done: host.report(status, 0.1 + 0.9 * done), options.get("workers") or 1,
+                                  host.memory, keep)
+        except BaseException:
+            if keep:
+                shutil.rmtree(work, ignore_errors=True)
+            raise
     joined = [""] * len(events)
     for number, text in zip(owners, texts):
         if text:
             joined[number] = f"{joined[number]}\n{text}" if joined[number] else text
-    found_cues = cues(events, joined)
+    sourced = sourced_cues(events, joined)
+    found_cues = [cue[:3] for cue in sourced]
     if not found_cues:
+        if keep:
+            shutil.rmtree(work, ignore_errors=True)
         raise RuntimeError("No text could be read from that track.")
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(f".{target.name}.part")
@@ -575,10 +839,13 @@ def read_track(options, host):
     named = naming.path(path, language, save_in, options.get("name") or "")
     if named != target and named.exists() and not options.get("overwrite"):
         temporary.unlink(missing_ok=True)
+        if keep:
+            shutil.rmtree(work, ignore_errors=True)
         raise RuntimeError(f"{named.name} is already there. Turn on Replace subtitles already there to replace it.")
     os.replace(temporary, named)
+    index = keep_pictures(work, named, sourced, owners, pictures, root) if keep else None
     return {"srt": str(named), "cues": len(found_cues), "language": reading, "captions": naming.captions,
-            "forced": naming.forced, "guessed": naming.guessed}
+            "forced": naming.forced, "guessed": naming.guessed, "pictures": str(index) if index else ""}
 
 
 # MediaFlo's worker functions.
@@ -612,4 +879,9 @@ def query(name, options, host):
         except OSError:
             return ""
         return str(folder)
+    if name == "forget":
+        # Pictures kept for review: those of the subtitles named, or with "older", any left from earlier sessions.
+        older = options.get("older")
+        indexes = None if older is not None else list(options.get("pictures") or [])
+        return str(forget_pictures(pictures_root(host), indexes, float(older) if older is not None else None))
     return ""

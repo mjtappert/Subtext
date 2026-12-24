@@ -49,7 +49,13 @@ Click **Open folder** to see the subtitles in your file manager. With **Beside e
 
 Click **Review and fix…** to open the subtitles in MediaFlo's **Clean up subtitles** window, with OCR fixes, spelling,
 spacing, and line-break fixes already ticked. Turn on **Open Clean up subtitles when reading finishes** to do this
-every time.
+every time. With MediaFlo 1.14.9 or later, the window also shows the picture each subtitle was read from, so you can
+check the text against it and correct it by hand: **On screen** shows it as it appeared over the video, and **As read**
+shows the cleaned-up picture Tesseract read. **Correct** shows it too.
+
+The pictures are kept in Subtext's folder in MediaFlo's data only while they are useful: they're deleted when their
+video leaves the list, by **Clear** or its remove button, and any left over are deleted the next time Subtext opens
+after a day.
 
 ## Settings
 
@@ -62,6 +68,21 @@ every time.
 - **Save subtitles to:** a folder, by default `Videos/Subtext` (`Movies/Subtext` on macOS), or beside each video.
   Beside a Blu-ray backup means in its folder, beside `BDMV`, never inside the disc's own folders.
 - **Open as an app:** adds Subtext to your app launcher.
+
+### Advanced
+
+Under **Advanced** in the Reading card, with a count of settings changed from the defaults:
+
+- **Picture cleanup:** before Tesseract reads a subtitle, Subtext prepares its picture. Each step is on by default; turn
+  one off if a disc reads worse, or click **Use the defaults** to turn them all back on.
+  - **Enlarge small text:** makes small letters about the size Tesseract reads best.
+  - **Crop to the text:** leaves out the empty space around the letters.
+  - **Find the letters by contrast:** tells letters from their outlines and shadows by the picture's own colours,
+    rather than a fixed brightness.
+  - **Turn dark-on-light text around:** reads dark letters on a light box as well as light letters.
+- **Pictures read at once:** 1 (the default) to 4 Tesseracts reading the same track together. More finish a long track sooner but
+  use more of the computer and its memory; try 2 first.
+- **Keep pictures for Clean up subtitles:** on by default. Turn it off to keep no pictures.
 
 ## Not yet
 

@@ -30,6 +30,11 @@ Rectangle {
     readonly property string forcedTag: saved.forcedTag || (saved.markForced === false ? "off" : "mediaflo")
     readonly property string fallbackLanguage: saved.fallbackLanguage || (canFollow ? "mediaflo" : "eng")
     readonly property var fixes: ["ocr", "spelling", "spaces", "extra_spaces", "line_breaks", "empty"]
+    readonly property int ocrWorkers: Math.max(1, Math.min(4, parseInt(saved.ocrWorkers) || 1))
+    readonly property bool keepPictures: saved.keepPictures !== false
+    // Reading settings in Advanced that differ from the defaults.
+    readonly property int advancedChanges: ["prepUpscale", "prepCrop", "prepContrast", "prepInvert", "keepPictures"]
+        .filter(name => saved[name] === false).length + (ocrWorkers !== 1 ? 1 : 0)
 
     property bool showSettings: false
     property var toolInfo: ({ ffmpeg: "", ffprobe: "", tesseract: "", languages: [] })
@@ -79,9 +84,33 @@ Rectangle {
         return parts.join(" · ")
     }
 
+    // The pictures kept for review go with the queue: once a video leaves it, nothing can show them.
+    function forgetPictures(entries) {
+        const indexes = entries.map(entry => entry.pictures || "").filter(index => index !== "")
+        if (indexes.length > 0 && supported)
+            host.queryAction("forget", { pictures: indexes })
+    }
+
+    function removeVideo(index) {
+        if (reading)
+            return
+        const path = (inputs[index] || {}).path
+        const next = Object.assign({}, results)
+        const gone = []
+        for (const name in next)
+            if (name.slice(0, name.lastIndexOf("|")) === path) {
+                gone.push(next[name])
+                delete next[name]
+            }
+        forgetPictures(gone)
+        results = next
+        host.remove(index)
+    }
+
     function clearQueue() {
         if (reading)
             return
+        forgetPictures(Object.values(results))
         for (let index = inputs.length - 1; index >= 0; index--)
             host.remove(index)
         results = {}
@@ -207,7 +236,10 @@ Rectangle {
             captionsTag: captionsTag, forcedTag: forcedTag,
             overwrite: saved.overwrite === true, fallbackLanguage: fallbackLanguage,
             tesseract: saved.tesseract || "", saveTo: saved.saveTo === "beside" ? "beside" : "folder",
-            folder: saved.outputFolder || "", name: entry.name
+            folder: saved.outputFolder || "", name: entry.name,
+            upscale: saved.prepUpscale !== false, crop: saved.prepCrop !== false,
+            contrast: saved.prepContrast !== false, invert: saved.prepInvert !== false,
+            workers: ocrWorkers, keepPictures: keepPictures
         }
         if (!host.runAction("read", options) && current === entry) {
             current = null
@@ -235,7 +267,10 @@ Rectangle {
                 try {
                     answer = JSON.parse(action.text)
                 } catch (error) {}
-                setResult(entry.path, entry.index, { state: "done", srt: answer.srt || "",
+                const earlier = results[key(entry.path, entry.index)] || {}
+                if (earlier.pictures && earlier.pictures !== answer.pictures)
+                    forgetPictures([earlier])
+                setResult(entry.path, entry.index, { state: "done", srt: answer.srt || "", pictures: answer.pictures || "",
                     text: qsTr("%n lines", "", answer.cues || 0) + (answer.guessed && answer.captions ? " · " + qsTr("CC") : "")
                         + (answer.guessed && answer.forced ? " · " + qsTr("forced") : "") })
                 if (answer.srt)
@@ -288,8 +323,16 @@ Rectangle {
     }
 
     function review() {
-        const files = Object.values(results).filter(entry => entry.state === "done" && entry.srt).map(entry => entry.srt)
-        if (files.length > 0 && !host.fixSubtitles(files, fixes))
+        const done = Object.values(results).filter(entry => entry.state === "done" && entry.srt)
+        const files = done.map(entry => entry.srt)
+        // Newer MediaFlo versions show the pictures each subtitle was read from beside it.
+        const pictures = {}
+        for (const entry of done)
+            if (entry.pictures)
+                pictures[entry.srt] = entry.pictures
+        const opened = files.length > 0 && (job.subtitlePictures === true && Object.keys(pictures).length > 0
+            ? host.fixSubtitles(files, fixes, pictures) : host.fixSubtitles(files, fixes))
+        if (files.length > 0 && !opened)
             host.showMessage(qsTr("Those subtitle files are gone."), "warning")
     }
 
@@ -314,7 +357,12 @@ Rectangle {
         return ""
     }
 
-    Component.onCompleted: refreshTools()
+    Component.onCompleted: {
+        refreshTools()
+        // Pictures left by an earlier session, which its queue can no longer reach.
+        if (supported)
+            host.queryAction("forget", { older: 86400 })
+    }
 
     DropArea {
         id: dropArea
@@ -614,6 +662,126 @@ Rectangle {
                         checked: root.saved.reviewWhenDone === true
                         onToggled: root.saveSetting("reviewWhenDone", checked)
                     }
+
+                    RowLayout {
+                        objectName: "advancedReading"
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        spacing: 10
+                        ActionButton {
+                            text: (root.saved.advancedReading === true ? "\u25be  " : "\u25b8  ") + qsTr("Advanced")
+                            Accessible.name: root.saved.advancedReading === true ? qsTr("Hide advanced settings") : qsTr("Show advanced settings")
+                            onClicked: root.saveSetting("advancedReading", root.saved.advancedReading !== true)
+                        }
+                        StatusPill {
+                            visible: root.saved.advancedReading !== true && root.advancedChanges > 0
+                            level: "warning"
+                            label: qsTr("%n non-default settings", "", root.advancedChanges)
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
+
+                    GridLayout {
+                        objectName: "advancedReadingSettings"
+                        Layout.fillWidth: true
+                        visible: root.saved.advancedReading === true
+                        columns: width >= 600 ? 2 : 1
+                        columnSpacing: 24
+                        rowSpacing: 16
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.alignment: Qt.AlignTop
+                            spacing: 6
+                            Label {
+                                text: qsTr("Picture cleanup")
+                                color: theme.text
+                                font.weight: Font.DemiBold
+                                font.pixelSize: 14
+                            }
+                            Hint {
+                                Layout.fillWidth: true
+                                text: qsTr("Subtext prepares each subtitle picture before Tesseract reads it. Turn a step off if a disc reads worse.")
+                            }
+                            Repeater {
+                                model: [
+                                    { key: "prepUpscale", text: qsTr("Enlarge small text"),
+                                      tip: qsTr("Small letters are enlarged up to three times, to the size Tesseract reads best.") },
+                                    { key: "prepCrop", text: qsTr("Crop to the text"),
+                                      tip: qsTr("Empty space around the letters is cut away, so specks there aren't read as letters.") },
+                                    { key: "prepContrast", text: qsTr("Find the letters by contrast"),
+                                      tip: qsTr("Each picture's own light and dark are told apart, so dim, grey, or soft-edged letters still read. Off, only bright letters count.") },
+                                    { key: "prepInvert", text: qsTr("Turn dark-on-light text around"),
+                                      tip: qsTr("Pictures that are mostly a light box are flipped, so their letters read too.") }
+                                ]
+                                FormSwitch {
+                                    id: prepSwitch
+                                    required property var modelData
+                                    objectName: modelData.key
+                                    Layout.fillWidth: true
+                                    text: modelData.text
+                                    checked: root.saved[modelData.key] !== false
+                                    onToggled: root.saveSetting(modelData.key, checked)
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: modelData.tip
+                                    ToolTip.delay: 600
+                                }
+                            }
+                            ActionButton {
+                                objectName: "readingDefaults"
+                                text: qsTr("Use the defaults")
+                                enabled: root.advancedChanges > 0
+                                onClicked: {
+                                    const next = Object.assign({}, root.saved)
+                                    for (const name of ["prepUpscale", "prepCrop", "prepContrast", "prepInvert", "keepPictures", "ocrWorkers"])
+                                        delete next[name]
+                                    root.host.savePluginSettings(next)
+                                }
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.alignment: Qt.AlignTop
+                            spacing: 6
+                            Label {
+                                text: qsTr("Speed and review")
+                                color: theme.text
+                                font.weight: Font.DemiBold
+                                font.pixelSize: 14
+                            }
+                            Labeled {
+                                Layout.fillWidth: true
+                                label: qsTr("Pictures read at once")
+                                FormSelect {
+                                    objectName: "ocrWorkers"
+                                    model: [1, 2, 3, 4].map(count => ({
+                                        text: count === 1 ? qsTr("1 (default)") : String(count), value: count }))
+                                    currentIndex: root.ocrWorkers - 1
+                                    onActivated: root.saveSetting("ocrWorkers", currentValue)
+                                }
+                            }
+                            Hint {
+                                Layout.fillWidth: true
+                                text: qsTr("More can read a long track sooner, but use more of the computer and its memory. Try 2 first.")
+                            }
+                            FormSwitch {
+                                objectName: "keepPictures"
+                                Layout.fillWidth: true
+                                text: qsTr("Keep pictures for Clean up subtitles")
+                                checked: root.keepPictures
+                                onToggled: root.saveSetting("keepPictures", checked)
+                            }
+                            Hint {
+                                Layout.fillWidth: true
+                                text: root.job.subtitlePictures === true
+                                    ? qsTr("Clean up subtitles shows the picture each subtitle was read from, to check the text against. They're deleted when their video leaves the queue.")
+                                    : qsTr("Needs a newer MediaFlo to show them in Clean up subtitles. They're deleted when their video leaves the queue.")
+                            }
+                        }
+                    }
                 }
 
                 Card {
@@ -840,7 +1008,7 @@ Rectangle {
                             enabled: !root.reading
                             tip: qsTr("Remove from the list")
                             Accessible.name: tip
-                            onClicked: root.host.remove(videoCard.index)
+                            onClicked: root.removeVideo(videoCard.index)
                         }
                     }
                     Text {
