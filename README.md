@@ -66,6 +66,18 @@ encodes. Subtext reads the tracks it chose, saves the SRTs as usual, and sends t
 **Review and fix…** are sent back too, so the plugin's copies stay up to date. If the plugin has stopped accepting
 subtitles, Subtext says so and keeps its own copies. Needs MediaFlo 1.16.0 or later.
 
+Subtext answers every video a plugin sends this way, so the plugin never keeps waiting: when a video can't be read,
+for example because Tesseract is missing or the video has no picture subtitles, or reading is stopped, it says so and
+why, and when **Read them right away** is off, it says the video is waiting for you to start it in Subtext. Answers
+without subtitle files need MediaFlo 1.16.1 or later.
+
+**Working with other plugins** in Subtext's settings lists what the handoff needs and ticks off each part once it's
+set: plugins allowed to send each other files in MediaFlo, **Accept videos other plugins send**, and, optionally,
+**Read them right away**. It also reminds you to turn on the encoder plugin's own setting for accepting subtitles,
+so they go back to it.
+
+![Working with other plugins in Subtext's settings, with plugins allowed and Accept videos other plugins send ticked off](docs/screenshots/settings-handoff-light.png)
+
 The pictures are kept in Subtext's folder in MediaFlo's data only while they are useful: they're deleted when their
 video leaves the list, by **Clear** or its remove button, and any left over are deleted the next time Subtext opens
 after a day.
