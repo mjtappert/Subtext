@@ -410,6 +410,54 @@ Rectangle {
                 .arg(missed.join(", ")), "warning", 7000)
     }
 
+    // MediaFlo 1.16.2 and later keep the queue between sessions, with the tracks left out and who sent each video.
+    readonly property bool canRememberQueue: supported && job.queueMemory === true
+    readonly property bool remembersQueue: canRememberQueue && saved.rememberQueue !== false
+    // Saving waits for the restore, so the empty queue at start-up never replaces the saved one.
+    property bool queueRestored: false
+    onInputsChanged: if (queueRestored) queueSaver.restart()
+    onSkippedChanged: if (queueRestored) queueSaver.restart()
+    onSentByChanged: if (queueRestored) queueSaver.restart()
+    Timer {
+        id: queueSaver
+        interval: 400
+        onTriggered: root.saveQueue()
+    }
+    // The entries of `map` that still belong to a queued video: keyed by its path, a folder holding it, or "path|index".
+    function queuedOnly(map) {
+        const kept = {}
+        if (!map || typeof map !== "object")
+            return kept
+        const paths = Array.from(inputs).map(row => row.path)
+        for (const name in map) {
+            const path = name.indexOf("|") >= 0 ? name.slice(0, name.lastIndexOf("|")) : name
+            if (paths.some(queued => queued === path || queued.startsWith(path + "/") || queued.startsWith(path + "\\")))
+                kept[name] = map[name]
+        }
+        return kept
+    }
+    function saveQueue() {
+        if (remembersQueue)
+            host.saveQueue({ skipped: queuedOnly(skipped), sentBy: queuedOnly(sentBy) })
+    }
+    function restoreQueue() {
+        if (remembersQueue) {
+            const saved = host.restoreQueue()
+            if (saved.skipped)
+                skipped = queuedOnly(saved.skipped)
+            if (saved.sentBy)
+                sentBy = queuedOnly(saved.sentBy)
+        }
+        queueRestored = true
+    }
+    function setRememberQueue(on) {
+        saveSetting("rememberQueue", on)
+        if (on)
+            saveQueue()
+        else
+            host.forgetQueue()
+    }
+
     function saveSetting(name, value) {
         const next = Object.assign({}, saved)
         next[name] = value
@@ -658,6 +706,7 @@ Rectangle {
         // Pictures left by an earlier session, which its queue can no longer reach.
         if (supported)
             host.queryAction("forget", { older: 86400 })
+        restoreQueue()
     }
 
     DropArea {
@@ -957,6 +1006,21 @@ Rectangle {
                         text: qsTr("Open Clean up subtitles when reading finishes")
                         checked: root.saved.reviewWhenDone === true
                         onToggled: root.saveSetting("reviewWhenDone", checked)
+                    }
+                    FormSwitch {
+                        objectName: "rememberQueue"
+                        visible: root.canRememberQueue
+                        Layout.fillWidth: true
+                        text: qsTr("Remember the queue")
+                        checked: root.remembersQueue
+                        onToggled: {
+                            root.setRememberQueue(checked)
+                            checked = Qt.binding(() => root.remembersQueue)
+                        }
+                    }
+                    Hint {
+                        visible: root.canRememberQueue
+                        text: qsTr("Videos left in the queue come back the next time Subtext opens, with the tracks you left out.")
                     }
                     // What a handoff from an encoder plugin needs, ticked off as each is set.
                     ColumnLayout {
