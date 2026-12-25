@@ -59,6 +59,13 @@ shows the cleaned-up picture Tesseract read. **Correct** shows it too.
 
 ![Clean up subtitles showing the picture a subtitle was read from](docs/screenshots/review-pictures-light.png)
 
+### Subtitles for another plugin
+
+A plugin can send Subtext its videos and ask for the subtitles back, such as an encoder that wants SRT files beside its
+encodes. Subtext reads the tracks it chose, saves the SRTs as usual, and sends them back to it. Fixes you make later in
+**Review and fix…** are sent back too, so the plugin's copies stay up to date. If the plugin has stopped accepting
+subtitles, Subtext says so and keeps its own copies. Needs MediaFlo 1.16.0 or later.
+
 The pictures are kept in Subtext's folder in MediaFlo's data only while they are useful: they're deleted when their
 video leaves the list, by **Clear** or its remove button, and any left over are deleted the next time Subtext opens
 after a day.
@@ -73,6 +80,9 @@ after a day.
 - **Replace subtitle files already there:** off by default, so Subtext never overwrites an existing SRT.
 - **Accept videos other plugins send:** off by default. When it's on, videos another plugin sends, such as finished
   disc rips, are added to Subtext's queue. MediaFlo keeps plugins from sending each other files until you allow it; turning this on asks first. Needs MediaFlo 1.15.0 or later.
+- **Read them right away:** off by default, and available while Subtext accepts videos. When it's on, Subtext reads
+  the videos another plugin sends in the background, just the tracks that plugin chose, without opening anything.
+  When reading finishes, it says the subtitles are **ready to review**, and **Review and fix…** becomes the main button.
 - **Save subtitles to:** a folder, by default `Videos/Subtext` (`Movies/Subtext` on macOS), or beside each video.
   Beside a Blu-ray backup means in its folder, beside `BDMV`, never inside the disc's own folders.
 - **Open as an app:** adds Subtext to your app launcher.

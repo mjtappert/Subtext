@@ -166,6 +166,7 @@ Rectangle {
         results = {}
         skipped = {}
         written = []
+        readyToReview = false
         finishedTracks = 0
         totalTracks = 0
     }
@@ -228,8 +229,27 @@ Rectangle {
     // Videos other plugins send (MediaFlo 1.15.0 and later), queued only while the user lets Subtext accept them.
     readonly property bool canAccept: job.receivesFiles === true && typeof host.setAcceptsFiles === "function"
     readonly property bool acceptsFiles: canAccept && job.acceptsFiles === true
+    readonly property bool readsReceived: acceptsFiles && saved.readReceived === true
+    // MediaFlo 1.16.0 and later pass details with sent files, which is how a plugin asks for its subtitles back.
+    readonly property bool canSendBack: job.canOpenPlugins === true && typeof host.sendFiles === "function"
     property int receivedSerial: 0
     property var receivedWaiting: []
+    // What arrived from other plugins, keyed by the path sent: {from, fromName, sendBack}; the tracks a plugin chose,
+    // applied once their video is listed; and the videos to read once listed, when Subtext reads them right away.
+    property var sentBy: ({})
+    property var sentTracks: ({})
+    property var readWaiting: []
+    // Set by a run that read sent videos on its own, until the user reviews them.
+    property bool quietRun: false
+    property bool readyToReview: false
+
+    // The path a plugin sent that `path` came from: the same file, or a folder holding it, such as a disc backup.
+    function sentPath(path, sent) {
+        for (const name in sent)
+            if (path === name || path.startsWith(name + "/") || path.startsWith(name + "\\"))
+                return name
+        return ""
+    }
 
     onJobChanged: {
         const received = job.receivedFiles
@@ -239,17 +259,114 @@ Rectangle {
             receivedSerial = received.serial
             const paths = Array.from(received.paths ?? [])
             if (acceptsFiles && paths.length) {
+                const details = received.details || {}
+                const tracks = details.tracks || {}
+                const by = Object.assign({}, sentBy)
+                const chosen = Object.assign({}, sentTracks)
+                for (const path of paths) {
+                    by[path] = { from: received.from || "", fromName: received.fromName || "", sendBack: details.sendBack === true }
+                    if (tracks[path] !== undefined)
+                        chosen[path] = Array.from(tracks[path]).map(index => parseInt(index))
+                }
+                sentBy = by
+                sentTracks = chosen
                 receivedWaiting = receivedWaiting.concat(paths)
-                host.showMessage((paths.length === 1 ? qsTr("%1 sent a video.") : qsTr("%1 sent %2 videos.").arg("%1").arg(paths.length))
-                    .arg(received.fromName || qsTr("A plugin")), "good", 4000)
+                if (readsReceived)
+                    readWaiting = readWaiting.concat(paths)
+                const message = (paths.length === 1 ? qsTr("%1 sent a video.") : qsTr("%1 sent %2 videos.").arg("%1").arg(paths.length))
+                    .arg(received.fromName || qsTr("A plugin"))
+                Qt.callLater(() => host.showMessage(message, "good", 4000))
             }
         }
         if (receivedWaiting.length && !job.scanning && !reading) {
-            const paths = receivedWaiting
-            receivedWaiting = []
-            if (!host.queueFiles(paths) && job.busy)
-                receivedWaiting = paths.concat(receivedWaiting)
+            Qt.callLater(queueReceived)
+            return
         }
+        if (!job.scanning && (Object.keys(sentTracks).length || readWaiting.length))
+            Qt.callLater(afterSentListed)
+    }
+
+    // Changing the job from inside its own change handler would loop, so these run just after it.
+    function queueReceived() {
+        if (!receivedWaiting.length || job.scanning || reading)
+            return
+        const paths = receivedWaiting
+        receivedWaiting = []
+        if (!host.queueFiles(paths) && job.busy)
+            receivedWaiting = paths.concat(receivedWaiting)
+    }
+
+    function afterSentListed() {
+        if (job.scanning)
+            return
+        applySentTracks()
+        if (readWaiting.length && !reading && !receivedWaiting.length)
+            readSent()
+    }
+
+    // Tick just the tracks the sending plugin chose in each video it sent, once that video is listed.
+    function applySentTracks() {
+        const applied = []
+        const next = Object.assign({}, skipped)
+        for (const row of Array.from(inputs || [])) {
+            const sent = sentPath(row.path, sentTracks)
+            if (!sent)
+                continue
+            const chosen = sentTracks[sent]
+            for (const track of pictureTracks(row)) {
+                if (chosen.length === 0 || chosen.indexOf(track.index) >= 0)
+                    delete next[key(row.path, track.index)]
+                else
+                    next[key(row.path, track.index)] = true
+            }
+            applied.push(sent)
+        }
+        if (!applied.length)
+            return
+        // Once applied, the user's own ticks win.
+        const left = Object.assign({}, sentTracks)
+        for (const sent of applied)
+            delete left[sent]
+        skipped = next
+        sentTracks = left
+    }
+
+    // Read the sent videos now listed, in the background, then say they're ready to review.
+    function readSent() {
+        if (reading || job.scanning || !readWaiting.length)
+            return
+        const waiting = {}
+        for (const path of readWaiting)
+            waiting[path] = true
+        readWaiting = []
+        const paths = inputs.map(row => row.path).filter(path => sentPath(path, waiting) !== "")
+        if (paths.length)
+            start(paths, true)
+    }
+
+    // Give each plugin that asked for them the subtitles read from the videos it sent, with the video they belong to.
+    function sendBack(entries) {
+        if (!canSendBack)
+            return
+        const groups = {}
+        for (const entry of entries) {
+            const sent = sentPath(entry.path, sentBy)
+            const origin = sent ? sentBy[sent] : null
+            if (!origin || !origin.sendBack || !origin.from || !entry.srt)
+                continue
+            const name = origin.from + "|" + sent
+            groups[name] = groups[name] || { from: origin.from, fromName: origin.fromName, video: sent, files: [] }
+            groups[name].files.push(entry.srt)
+        }
+        const missed = []
+        for (const name in groups) {
+            const group = groups[name]
+            if (!host.sendFiles(group.from, group.files, { subtitlesFor: group.video }) && missed.indexOf(group.fromName) < 0)
+                missed.push(group.fromName)
+        }
+        if (missed.length)
+            host.showMessage(qsTr("%1 isn't accepting subtitles from other plugins, so they stay in Subtext's folder.")
+                .arg(missed.join(", ")), "warning", 7000)
     }
 
     function saveSetting(name, value) {
@@ -318,14 +435,17 @@ Rectangle {
     readonly property real overallProgress: totalTracks > 0
         ? Math.min(1, (finishedTracks + (reading && action.progress >= 0 ? action.progress : 0)) / totalTracks) : 0
 
-    function start() {
-        if (reading || chosenJobs.length === 0)
+    // Read the chosen tracks, or only those of the videos in `paths`; `quiet` for videos another plugin sent.
+    function start(paths, quiet) {
+        const jobs = paths ? chosenJobs.filter(entry => paths.indexOf(entry.path) >= 0) : chosenJobs
+        if (reading || jobs.length === 0)
             return
         if (!toolInfo.tesseract) {
             host.showMessage(qsTr("Tesseract was not found. Subtext's settings show how to install it."), "bad", 6000)
             return
         }
-        waitingJobs = chosenJobs.slice()
+        quietRun = quiet === true
+        waitingJobs = jobs.slice()
         for (const entry of waitingJobs)
             setResult(entry.path, entry.index, { state: "waiting", text: "", srt: "" })
         written = []
@@ -433,10 +553,19 @@ Rectangle {
             parts.push(qsTr("stopped"))
         if (parts.length > 0)
             host.showMessage(parts.join(" · ") + ".", failed > 0 ? "bad" : wasStopped ? "warning" : "good", failed > 0 ? 6000 : 3500)
-        if (!wasStopped && written.length > 0)
+        sendBack(Object.keys(results).filter(name => written.indexOf(results[name].srt) >= 0)
+            .map(name => ({ path: name.slice(0, name.lastIndexOf("|")), srt: results[name].srt })))
+        if (!wasStopped && written.length > 0 && quietRun) {
+            // Read without being asked here, so it waits for the user rather than opening a window.
+            readyToReview = true
+            host.notify(qsTr("Subtext"), qsTr("%n subtitle files are ready to review.", "", written.length))
+        } else if (!wasStopped && written.length > 0) {
             host.notify(qsTr("Subtext"), qsTr("%n subtitle files are ready.", "", written.length))
-        if (!wasStopped && written.length > 0 && saved.reviewWhenDone === true)
-            review()
+            if (saved.reviewWhenDone === true)
+                review()
+        }
+        quietRun = false
+        Qt.callLater(readSent)
     }
 
     function review() {
@@ -451,6 +580,12 @@ Rectangle {
             ? host.fixSubtitles(files, fixes, pictures) : host.fixSubtitles(files, fixes))
         if (files.length > 0 && !opened)
             host.showMessage(qsTr("Those subtitle files are gone."), "warning")
+        if (opened) {
+            readyToReview = false
+            // The plugins that asked for these get the corrected files too.
+            sendBack(Object.keys(results).filter(name => results[name].state === "done" && results[name].srt)
+                .map(name => ({ path: name.slice(0, name.lastIndexOf("|")), srt: results[name].srt })))
+        }
     }
 
     readonly property int doneCount: Object.values(results).filter(entry => entry.state === "done" && entry.srt).length
@@ -792,6 +927,28 @@ Rectangle {
                                 root.host.setAcceptsFiles(checked)
                             checked = Qt.binding(() => root.acceptsFiles)
                         }
+                    }
+                    FormSwitch {
+                        objectName: "readReceived"
+                        Layout.fillWidth: true
+                        visible: root.canAccept
+                        enabled: root.acceptsFiles
+                        text: qsTr("Read them right away")
+                        checked: root.readsReceived
+                        onToggled: {
+                            root.saveSetting("readReceived", checked)
+                            checked = Qt.binding(() => root.readsReceived)
+                        }
+                    }
+                    Text {
+                        visible: root.canAccept
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: theme.muted
+                        font.pixelSize: 12
+                        text: root.readsReceived
+                            ? qsTr("Videos another plugin sends are read in the background, with the tracks it chose, and Subtext tells you when they're ready to review. A plugin that asked for the subtitles gets them, and gets them again after you fix them.")
+                            : qsTr("Videos another plugin sends are added to the list for you to read.")
                     }
 
                     RowLayout {
@@ -1319,6 +1476,7 @@ Rectangle {
                         font.pixelSize: 12
                         elide: Text.ElideRight
                         text: root.reading ? (root.action.text || qsTr("Starting…"))
+                            : root.readyToReview && root.doneCount > 0 ? qsTr("%n subtitle files ready to review", "", root.doneCount)
                             : root.pictureTrackCount === 0 ? qsTr("Add videos with Blu-ray or DVD subtitles.")
                             : root.chosenJobs.length === 0 && root.doneCount > 0 ? qsTr("%n subtitle files written", "", root.doneCount)
                             : qsTr("%n tracks to read", "", root.chosenJobs.length)
@@ -1354,13 +1512,14 @@ Rectangle {
                     objectName: "subtextReview"
                     text: qsTr("Review and fix…")
                     iconName: "wand"
+                    primary: root.readyToReview && !root.reading
                     enabled: !root.reading && root.doneCount > 0
                     tip: qsTr("Open the written subtitles in Clean up subtitles")
                     onClicked: root.review()
                 }
                 ActionButton {
                     objectName: "subtextStart"
-                    primary: !root.reading
+                    primary: !root.reading && !root.readyToReview
                     danger: root.reading
                     text: root.reading ? qsTr("Stop") : qsTr("Read subtitles")
                     iconName: root.reading ? "stop" : "play"
