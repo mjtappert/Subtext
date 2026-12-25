@@ -701,7 +701,140 @@ Rectangle {
         return ""
     }
 
+    // MediaFlo 1.17.0 and later show the queue, a few settings, and the main buttons on the user's other computers.
+    readonly property bool canRemote: !!host && job.remoteControl === true && typeof host.setRemote === "function"
+    property int handledRemote: 0
+
+    // A video's state from its chosen tracks, for the other computer's list.
+    function remoteItem(row) {
+        const tracks = pictureTracks(row)
+        const chosen = tracks.filter(track => !skipped[key(row.path, track.index)])
+        const states = chosen.map(track => (results[key(row.path, track.index)] || {}).state || "")
+        const count = state => states.filter(value => value === state).length
+        const item = { id: row.path, title: row.name || String(row.path).split(/[\\/]/).pop(),
+                       detail: tracks.length ? trackSummary(row.path, tracks) : "" }
+        if (tracks.length === 0)
+            return Object.assign(item, { status: qsTr("No picture subtitles"), level: "muted" })
+        if (count("reading")) {
+            const progress = (count("done") + count("failed") + Math.max(0, action.progress)) / chosen.length
+            return Object.assign(item, { status: pillText({ state: "reading" }), level: "info", progress: Math.min(1, progress) })
+        }
+        if (count("waiting"))
+            return Object.assign(item, { status: qsTr("Waiting"), level: "muted", progress: (count("done") + count("failed")) / chosen.length })
+        if (count("failed"))
+            return Object.assign(item, { status: count("done") ? qsTr("%1 read · %2 failed").arg(count("done")).arg(count("failed"))
+                                                                : qsTr("Failed"), level: count("done") ? "warning" : "bad" })
+        if (count("skipped"))
+            return Object.assign(item, { status: qsTr("Stopped"), level: "warning" })
+        if (chosen.length && count("done") === chosen.length)
+            return Object.assign(item, { status: qsTr("%n subtitle files written", "", chosen.length), level: "good", progress: 1 })
+        if (chosen.length === 0)
+            return Object.assign(item, { status: qsTr("No tracks"), level: "muted" })
+        return Object.assign(item, { status: qsTr("%n tracks to read", "", chosen.length - count("done")), level: "muted" })
+    }
+
+    readonly property var remoteDescription: {
+        const tagChoices = tag => [
+            { value: "mediaflo", label: qsTr("Follow MediaFlo") },
+            { value: "on", label: qsTr("Add %1 when the track is marked").arg(tag) },
+            { value: "off", label: qsTr("Don't add %1").arg(tag) }
+        ]
+        const fallbackCodes = (canFollow ? ["mediaflo"] : []).concat(toolInfo.languages.length > 0 ? toolInfo.languages : ["eng"])
+        const languages = languageGroups.slice(0, 30).map(group => ({
+            key: "language." + group.language, type: "switch", label: qsTr("Read %1").arg(group.label),
+            note: qsTr("%n tracks across the queue", "", group.keys.length), value: chosenIn(group) > 0, enabled: !reading }))
+        return {
+            summary: reading ? (action.text || qsTr("Reading subtitles"))
+                : readyToReview && doneCount > 0 ? qsTr("%n subtitle files ready to review", "", doneCount)
+                : inputs.length === 0 ? qsTr("No videos yet")
+                : qsTr("%n videos", "", inputs.length) + " · " + qsTr("%n tracks to read", "", chosenJobs.length),
+            items: inputs.slice(0, 500).map(row => remoteItem(row)),
+            settings: languages.concat([
+                { key: "fallbackLanguage", type: "choice", label: qsTr("When a track's language isn't installed or is unknown"),
+                  value: fallbackCodes.indexOf(fallbackLanguage) >= 0 ? fallbackLanguage : fallbackCodes[0],
+                  options: fallbackCodes.map(code => ({ value: code, label: code !== "mediaflo" ? code
+                      : mediafloLanguage ? qsTr("Follow MediaFlo (%1)").arg(mediafloLanguage) : qsTr("Follow MediaFlo (none set, eng)") })) },
+                { key: "saveTo", type: "choice", label: qsTr("Save subtitles to"), value: saved.saveTo === "beside" ? "beside" : "folder",
+                  note: saved.saveTo === "beside" ? "" : outputFolder,
+                  options: [{ value: "folder", label: qsTr("A folder") }, { value: "beside", label: qsTr("Beside each video") }] },
+                { key: "captionsTag", type: "choice", label: qsTr("CC and SDH subtitles"), value: captionsTag, options: tagChoices(".cc") },
+                { key: "forcedTag", type: "choice", label: qsTr("Forced subtitles"), value: forcedTag, options: tagChoices(".forced") },
+                { key: "overwrite", type: "switch", label: qsTr("Replace subtitle files already there"), value: saved.overwrite === true }
+            ]),
+            actions: [
+                { key: "add", label: qsTr("Add videos"), pick: "files", enabled: !reading,
+                  extensions: ["mkv", "mp4", "m4v", "m2ts", "mts", "ts"] },
+                { key: "addFolder", label: qsTr("Add folder"), pick: "folder", enabled: !reading,
+                  note: qsTr("A Blu-ray folder, or a folder of videos") },
+                { key: "start", label: qsTr("Read subtitles"), primary: true,
+                  enabled: !reading && !scanning && chosenJobs.length > 0 },
+                { key: "remove", label: qsTr("Remove"), items: true, enabled: !reading },
+                { key: "clear", label: qsTr("Clear"), enabled: !reading && !scanning && inputs.length > 0,
+                  confirm: qsTr("Remove every video from Subtext's list? No files are deleted.") }
+            ]
+        }
+    }
+    // The window is torn down with MediaFlo gone first.
+    onRemoteDescriptionChanged: if (canRemote && host) host.setRemote(remoteDescription)
+
+    // Heard from MediaFlo's signal rather than through `job`: removing videos changes the job, which inside the job's
+    // own change handler would loop, yet the answer has to go back right away.
+    Connections {
+        target: root.canRemote ? root.host : null
+        function onChanged() {
+            const request = root.host && root.host.state.remoteRequest || ({ serial: 0 })
+            if (request.serial <= root.handledRemote)
+                return
+            root.handledRemote = request.serial
+            const answer = root.handleRemote(request)
+            root.host.remoteDone(request.serial, answer === "", answer)
+        }
+    }
+
+    // Do what was asked from another computer as the window would; "" when done, else why not.
+    function handleRemote(request) {
+        if (request.kind === "setting") {
+            if (request.key.startsWith("language.")) {
+                const group = languageGroups.find(group => "language." + group.language === request.key)
+                if (!group || reading)
+                    return qsTr("Subtext can't change that now.")
+                chooseTracks(group.keys, request.value === true)
+            } else {
+                saveSetting(request.key, request.value)
+            }
+            return ""
+        }
+        if (request.key === "add" || request.key === "addFolder") {
+            if (reading || !host.queueFiles(request.paths))
+                return qsTr("Subtext is busy. Try again in a moment.")
+        } else if (request.key === "start") {
+            if (reading || scanning || chosenJobs.length === 0)
+                return qsTr("Choose videos with Blu-ray or DVD subtitles to read first.")
+            if (!toolInfo.tesseract)
+                return qsTr("Tesseract was not found on this computer. Subtext's settings show how to install it.")
+            start()
+            if (!reading)
+                return qsTr("Subtext couldn't start reading.")
+        } else if (request.key === "remove") {
+            if (reading)
+                return qsTr("Wait for reading to finish first.")
+            const indexes = []
+            inputs.forEach((row, index) => { if (request.items.indexOf(row.path) >= 0) indexes.push(index) })
+            for (const index of indexes.reverse())
+                removeVideo(index)
+        } else if (request.key === "clear") {
+            if (reading || scanning)
+                return qsTr("Wait for reading to finish first.")
+            clearQueue()
+        } else {
+            return qsTr("Subtext can't do that.")
+        }
+        return ""
+    }
+
     Component.onCompleted: {
+        if (canRemote)
+            host.setRemote(remoteDescription)
         refreshTools()
         // Pictures left by an earlier session, which its queue can no longer reach.
         if (supported)

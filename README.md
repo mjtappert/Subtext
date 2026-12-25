@@ -82,6 +82,13 @@ The pictures are kept in Subtext's folder in MediaFlo's data only while they are
 video leaves the list, by **Clear** or its remove button, and any left over are deleted the next time Subtext opens
 after a day.
 
+### From another computer
+
+With MediaFlo 1.17.0 or later, **Remote MediaFlo** on another of your computers shows Subtext's list of videos with how
+each is going, and lets you add videos or a folder from this computer, choose which languages to read, change the
+fallback language, where subtitles are saved, their CC and forced tags, and whether to replace files already there, then
+**Read subtitles**, remove videos, or clear the list. Older MediaFlo versions are unaffected.
+
 ## Settings
 
 ![Subtext's settings](docs/screenshots/settings-light.png)
