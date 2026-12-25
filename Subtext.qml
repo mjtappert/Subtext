@@ -42,6 +42,8 @@ Rectangle {
     property var results: ({})
     property var skipped: ({})
     property var waitingJobs: []
+    // Every track of the current run, so the plugins that sent its videos hear how each went.
+    property var runJobs: []
     property var current: null
     property bool reading: false
     property bool stopping: false
@@ -273,6 +275,9 @@ Rectangle {
                 receivedWaiting = receivedWaiting.concat(paths)
                 if (readsReceived)
                     readWaiting = readWaiting.concat(paths)
+                else if (details.sendBack === true)
+                    // Not read until the user starts it here, so the plugin waiting for them doesn't say they're being read.
+                    Qt.callLater(() => sendBack(paths.map(path => ({ path: path, state: "waiting" })), false))
                 const message = (paths.length === 1 ? qsTr("%1 sent a video.") : qsTr("%1 sent %2 videos.").arg("%1").arg(paths.length))
                     .arg(received.fromName || qsTr("A plugin"))
                 Qt.callLater(() => host.showMessage(message, "good", 4000))
@@ -340,28 +345,64 @@ Rectangle {
             waiting[path] = true
         readWaiting = []
         const paths = inputs.map(row => row.path).filter(path => sentPath(path, waiting) !== "")
+        // Sent videos with nothing left to read: those read before go back as they are, the others say why.
+        const answers = []
+        for (const sent in waiting) {
+            const only = {}
+            only[sent] = true
+            if (chosenJobs.some(entry => sentPath(entry.path, only) !== ""))
+                continue
+            const rows = inputs.filter(row => sentPath(row.path, only) !== "")
+            const read = []
+            for (const row of rows)
+                for (const track of pictureTracks(row)) {
+                    const result = results[key(row.path, track.index)] || {}
+                    if (result.state === "done" && result.srt)
+                        read.push({ path: row.path, state: "done", srt: result.srt })
+                }
+            answers.push(...(read.length ? read : [{ path: sent, state: "failed", text: rows.length
+                ? qsTr("It has no picture subtitles to read.") : qsTr("Subtext couldn't open it.") }]))
+        }
+        if (answers.length)
+            sendBack(answers, false)
         if (paths.length)
             start(paths, true)
     }
 
-    // Give each plugin that asked for them the subtitles read from the videos it sent, with the video they belong to.
-    function sendBack(entries) {
+    // Tell each plugin that asked for subtitles back how the videos it sent went, with the video they belong to: the
+    // SRT files read, and how many tracks failed; or with no files, whether they failed, were stopped, or are waiting
+    // for the user to start them here, and why. So a plugin never keeps saying they're being read.
+    function sendBack(entries, stopped) {
         if (!canSendBack)
             return
         const groups = {}
         for (const entry of entries) {
             const sent = sentPath(entry.path, sentBy)
             const origin = sent ? sentBy[sent] : null
-            if (!origin || !origin.sendBack || !origin.from || !entry.srt)
+            if (!origin || !origin.sendBack || !origin.from)
                 continue
             const name = origin.from + "|" + sent
-            groups[name] = groups[name] || { from: origin.from, fromName: origin.fromName, video: sent, files: [] }
-            groups[name].files.push(entry.srt)
+            const group = groups[name] = groups[name]
+                || { from: origin.from, fromName: origin.fromName, video: sent, files: [], failed: 0, waiting: 0, reason: "" }
+            if (entry.state === "done" && entry.srt)
+                group.files.push(entry.srt)
+            else if (entry.state === "waiting")
+                group.waiting += 1
+            else if (entry.state === "failed") {
+                group.failed += 1
+                group.reason = group.reason || String(entry.text || "")
+            }
         }
         const missed = []
         for (const name in groups) {
             const group = groups[name]
-            if (!host.sendFiles(group.from, group.files, { subtitlesFor: group.video }) && missed.indexOf(group.fromName) < 0)
+            const status = group.files.length ? (group.failed ? "partial" : "done")
+                : group.waiting && !group.failed ? "waiting" : stopped ? "stopped" : "failed"
+            const reason = group.reason || (status === "stopped" ? qsTr("Reading was stopped.")
+                : status === "failed" ? qsTr("No subtitles were read.") : "")
+            const details = { subtitlesFor: group.video, status: status, failed: group.failed, reason: reason }
+            // Sending no files needs MediaFlo 1.16.1; before it, only the files go back.
+            if (!host.sendFiles(group.from, group.files, details) && group.files.length && missed.indexOf(group.fromName) < 0)
                 missed.push(group.fromName)
         }
         if (missed.length)
@@ -442,10 +483,12 @@ Rectangle {
             return
         if (!toolInfo.tesseract) {
             host.showMessage(qsTr("Tesseract was not found. Subtext's settings show how to install it."), "bad", 6000)
+            sendBack(jobs.map(entry => ({ path: entry.path, state: "failed", text: qsTr("Tesseract was not found.") })), false)
             return
         }
         quietRun = quiet === true
         waitingJobs = jobs.slice()
+        runJobs = jobs.slice()
         for (const entry of waitingJobs)
             setResult(entry.path, entry.index, { state: "waiting", text: "", srt: "" })
         written = []
@@ -553,8 +596,9 @@ Rectangle {
             parts.push(qsTr("stopped"))
         if (parts.length > 0)
             host.showMessage(parts.join(" · ") + ".", failed > 0 ? "bad" : wasStopped ? "warning" : "good", failed > 0 ? 6000 : 3500)
-        sendBack(Object.keys(results).filter(name => written.indexOf(results[name].srt) >= 0)
-            .map(name => ({ path: name.slice(0, name.lastIndexOf("|")), srt: results[name].srt })))
+        sendBack(runJobs.map(entry => Object.assign({ path: entry.path }, results[key(entry.path, entry.index)] || {})),
+                 wasStopped)
+        runJobs = []
         if (!wasStopped && written.length > 0 && quietRun) {
             // Read without being asked here, so it waits for the user rather than opening a window.
             readyToReview = true
@@ -584,7 +628,7 @@ Rectangle {
             readyToReview = false
             // The plugins that asked for these get the corrected files too.
             sendBack(Object.keys(results).filter(name => results[name].state === "done" && results[name].srt)
-                .map(name => ({ path: name.slice(0, name.lastIndexOf("|")), srt: results[name].srt })))
+                .map(name => ({ path: name.slice(0, name.lastIndexOf("|")), state: "done", srt: results[name].srt })), false)
         }
     }
 
@@ -913,6 +957,88 @@ Rectangle {
                         text: qsTr("Open Clean up subtitles when reading finishes")
                         checked: root.saved.reviewWhenDone === true
                         onToggled: root.saveSetting("reviewWhenDone", checked)
+                    }
+                    // What a handoff from an encoder plugin needs, ticked off as each is set.
+                    ColumnLayout {
+                        objectName: "handoffSetup"
+                        visible: root.canAccept
+                        Layout.fillWidth: true
+                        Layout.topMargin: 8
+                        spacing: 6
+                        readonly property var steps: [
+                            { name: "connected", shown: root.job.pluginsIsolated !== undefined, done: root.job.pluginsIsolated !== true,
+                              text: root.job.pluginsIsolated !== true ? qsTr("MediaFlo lets plugins send each other files.")
+                                                                       : qsTr("Let plugins send each other files in MediaFlo."),
+                              action: root.job.pluginsIsolated === true && typeof root.host.askToConnectPlugins === "function" ? qsTr("Allow") : "" },
+                            { name: "accepting", shown: true, done: root.acceptsFiles,
+                              text: root.acceptsFiles ? qsTr("Subtext accepts the videos other plugins send.")
+                                                      : qsTr("Turn on \u201cAccept videos other plugins send\u201d below.") },
+                            { name: "reading", shown: true, done: root.readsReceived,
+                              text: root.readsReceived ? qsTr("They're read in the background as they arrive.")
+                                                       : qsTr("Optional: turn on \u201cRead them right away\u201d below to read them in the background without asking.") },
+                            { name: "encoder", shown: true, info: true,
+                              text: qsTr("In the encoder plugin, turn on its setting to accept subtitles other plugins send, so they go back to it.") }
+                        ].filter(step => step.shown)
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: theme.text
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            text: qsTr("Working with other plugins")
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: theme.muted
+                            font.pixelSize: 12
+                            text: qsTr("An encoder plugin can send its videos here to have their picture subtitles read, and get the SRT files back to save beside its encodes. For that:")
+                        }
+                        Repeater {
+                            model: parent.steps
+                            delegate: RowLayout {
+                                id: handoffStep
+                                required property var modelData
+                                objectName: "handoffStep_" + modelData.name
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Item {
+                                    Layout.alignment: Qt.AlignTop
+                                    Layout.topMargin: 1
+                                    implicitWidth: 14
+                                    implicitHeight: 14
+                                    Glyph {
+                                        anchors.fill: parent
+                                        visible: handoffStep.modelData.done === true
+                                        iconName: "check"
+                                        ink: theme.ready
+                                    }
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        visible: handoffStep.modelData.done !== true
+                                        width: handoffStep.modelData.info ? 5 : 11
+                                        height: width
+                                        radius: width / 2
+                                        color: handoffStep.modelData.info ? theme.muted : "transparent"
+                                        border.width: handoffStep.modelData.info ? 0 : 1.5
+                                        border.color: theme.yellow
+                                    }
+                                }
+                                Text {
+                                    objectName: "handoffStepText"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    color: handoffStep.modelData.done === true ? theme.muted : theme.text
+                                    font.pixelSize: 12
+                                    text: handoffStep.modelData.text
+                                }
+                                ActionButton {
+                                    visible: !!handoffStep.modelData.action
+                                    text: handoffStep.modelData.action ?? ""
+                                    onClicked: root.host.askToConnectPlugins()
+                                }
+                            }
+                        }
                     }
                     FormSwitch {
                         objectName: "acceptFiles"
