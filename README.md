@@ -34,10 +34,11 @@ uses the FFmpeg that MediaFlo uses.
 
 1. Open **Subtext** from MediaFlo's main window.
 2. Add videos or drop them on the window: MKV, MP4, M2TS, or a Blu-ray backup folder (the one holding `BDMV`). Subtext
-   lists each video's picture subtitle tracks with their language and whether they are forced or CC/SDH.
+   lists each video with a menu of its picture subtitle tracks, showing their language and whether they are forced or CC/SDH.
 3. Choose the tracks to read, then click **Read subtitles**. To read the same languages in every video, open the
-   **All languages** menu above the list and tick just those, such as English and French; untick single tracks in a
-   video's card for exceptions.
+   **All languages** menu above the list and tick just those, such as English and French. For exceptions, open the
+   track menu on a video's card, such as **All 10 tracks**, and tick or untick its tracks there. Once reading starts,
+   each card lists the tracks being read and how they went.
 
 Each track becomes an SRT named like its video, the way MediaFlo names subtitles: `Movie.en.srt`, `Movie.en.cc.srt`
 for CC or SDH tracks, or `Movie.en.forced.srt`. In **Settings → Saving**, each tag can **Follow MediaFlo** (the default), be added only when the track is marked, or

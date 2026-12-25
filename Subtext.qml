@@ -212,6 +212,17 @@ Rectangle {
         const names = chosen.map(group => group.label.replace(/ \([^)]*\)$/, ""))
         return names.length <= 2 ? names.join(", ") : qsTr("%1, %2 +%3").arg(names[0]).arg(names[1]).arg(names.length - 2)
     }
+    // A video's chosen tracks for its picker: "All 4 tracks", "No tracks", or "English, French CC +1".
+    function trackSummary(path, tracks) {
+        const chosen = tracks.filter(track => !skipped[key(path, track.index)])
+        if (chosen.length === tracks.length)
+            return tracks.length === 1 ? qsTr("1 track") : qsTr("All %1 tracks").arg(tracks.length)
+        if (chosen.length === 0)
+            return qsTr("No tracks")
+        const names = chosen.map(track => [track.languageLabel.replace(/ \([^)]*\)$/, ""),
+                                           track.captions ? qsTr("CC") : "", track.forced ? qsTr("forced") : ""].filter(Boolean).join(" "))
+        return names.length <= 2 ? names.join(", ") : qsTr("%1, %2 +%3").arg(names[0]).arg(names[1]).arg(names.length - 2)
+    }
     function chosenIn(group) { return group.keys.filter(name => !skipped[name]).length }
 
     // Videos other plugins send (MediaFlo 1.15.0 and later), queued only while the user lets Subtext accept them.
@@ -1178,6 +1189,63 @@ Rectangle {
                             }
                         }
                         ActionButton {
+                            id: trackButton
+                            objectName: "subtextTracks"
+                            visible: videoCard.tracks.length > 0
+                            Layout.maximumWidth: Math.max(120, videoCard.width * 0.45)
+                            text: root.trackSummary(videoCard.modelData.path, videoCard.tracks) + "  \u2304"
+                            enabled: !root.reading
+                            tip: qsTr("Choose which subtitle tracks to read in this video")
+                            Accessible.name: qsTr("Tracks: %1").arg(root.trackSummary(videoCard.modelData.path, videoCard.tracks))
+                            onClicked: trackMenu.opened ? trackMenu.close() : trackMenu.popup(trackButton, trackButton.width - trackMenu.width, trackButton.height + 4)
+                            contentItem: Text {
+                                text: trackButton.text
+                                color: trackButton.ink
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            Menu {
+                                id: trackMenu
+                                objectName: "subtextTrackMenu"
+                                MenuItem {
+                                    text: qsTr("All tracks")
+                                    iconName: "check"
+                                    leadWidth: 18
+                                    onTriggered: root.chooseTracks(videoCard.tracks.map(track => root.key(videoCard.modelData.path, track.index)), true)
+                                }
+                                MenuItem {
+                                    text: qsTr("No tracks")
+                                    iconName: "remove"
+                                    leadWidth: 18
+                                    onTriggered: root.chooseTracks(videoCard.tracks.map(track => root.key(videoCard.modelData.path, track.index)), false)
+                                }
+                                MenuSeparator {}
+                                Instantiator {
+                                    model: videoCard.tracks
+                                    // Check boxes rather than menu items, so the menu stays open while several are ticked.
+                                    delegate: TrackCheckBox {
+                                        id: trackCheck
+                                        required property var modelData
+                                        readonly property string trackKey: root.key(videoCard.modelData.path, modelData.index)
+                                        objectName: "subtextTrack_" + modelData.index
+                                        width: trackMenu.availableWidth
+                                        leftPadding: 10
+                                        rightPadding: 12
+                                        topPadding: 6
+                                        bottomPadding: 6
+                                        shownState: root.skipped[trackKey] ? Qt.Unchecked : Qt.Checked
+                                        text: root.trackText(modelData)
+                                        onChosen: on => root.toggleTrack(videoCard.modelData.path, trackCheck.modelData.index, on)
+                                    }
+                                    onObjectAdded: (index, object) => trackMenu.insertItem(index + 3, object)
+                                    onObjectRemoved: (index, object) => trackMenu.removeItem(object)
+                                }
+                            }
+                        }
+                        ActionButton {
                             iconName: "remove"
                             enabled: !root.reading
                             tip: qsTr("Remove from the list")
@@ -1195,19 +1263,22 @@ Rectangle {
                     }
                     Repeater {
                         model: videoCard.tracks
+                        // Only the tracks being or already read are listed, with how they went; the picker chooses.
                         delegate: RowLayout {
                             id: trackRow
                             required property var modelData
                             readonly property string trackKey: root.key(videoCard.modelData.path, modelData.index)
                             readonly property var result: root.results[trackKey] || ({ state: "", text: "", srt: "" })
+                            visible: result.state !== ""
                             Layout.fillWidth: true
+                            Layout.leftMargin: 4
                             spacing: 8
-                            TrackCheckBox {
+                            Text {
                                 Layout.fillWidth: true
-                                enabled: !root.reading
-                                shownState: root.skipped[trackRow.trackKey] ? Qt.Unchecked : Qt.Checked
                                 text: root.trackText(trackRow.modelData)
-                                onChosen: on => root.toggleTrack(videoCard.modelData.path, trackRow.modelData.index, on)
+                                color: theme.text
+                                font.pixelSize: 12
+                                elide: Text.ElideRight
                             }
                             StatusPill {
                                 visible: label !== ""
