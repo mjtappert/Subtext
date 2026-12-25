@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 HERE = Path(__file__).resolve().parents[1]
@@ -27,6 +28,18 @@ except ImportError as error:
     raise unittest.SkipTest(f"MediaFlo is not available: {error}")
 
 APP = QApplication.instance() or QApplication([])
+STATE = tempfile.TemporaryDirectory()
+# Subtext remembers its queue; keep that out of the user's own MediaFlo data.
+STATE_ROOT = patch("mediaflo.appsettings.state_root", return_value=Path(STATE.name))
+
+
+def setUpModule():
+    STATE_ROOT.start()
+
+
+def tearDownModule():
+    STATE_ROOT.stop()
+    STATE.cleanup()
 # A Blu-ray subtitle track the video doesn't really have, so reading it fails.
 MISSING_TRACK = {"index": 5, "codec_name": "hdmv_pgs_subtitle", "tags": {"language": "eng"},
                  "disposition": {"forced": 0}, "languageLabel": "English"}
@@ -153,3 +166,47 @@ class AnswerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QueueMemoryTests(unittest.TestCase):
+    """Subtext's queue comes back the next session with the tracks left out and who sent each video."""
+
+    def open(self, settings):
+        dialog = TranscoderDialog(load_plugin(HERE), settings)
+        self.addCleanup(dialog.close_for_shutdown)
+        if not dialog.state.get("queueMemory"):
+            self.skipTest("This MediaFlo can't remember plugin queues.")
+        QTest.qWait(50)
+        top = dialog.view.rootObject()
+        root = next((item for item in walk(top) if item.property("job") is not None), top)
+
+        def evaluate(expression):
+            value = QQmlExpression(QQmlEngine.contextForObject(root), root, expression).evaluate()[0]
+            return value.toVariant() if hasattr(value, "toVariant") else value
+        return dialog, evaluate
+
+    def test_the_queue_comes_back_unless_the_setting_is_off(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        settings = QSettings(str(root / "settings.ini"), QSettings.Format.IniFormat)
+        video = root / "Film.mkv"
+        video.write_bytes(b"video")
+        with patch("mediaflo.appsettings.state_root", return_value=root / "state"):
+            dialog, evaluate = self.open(settings)
+            if not evaluate("root.supported"):
+                self.skipTest("Subtext isn't supported here.")
+            self.assertTrue(evaluate("root.remembersQueue"))
+            dialog.set_state(inputs=[{"path": str(video), "name": video.name, "duration": 60.0, "subtitleTracks": []}])
+            evaluate(f"root.skipped = ({{{str(video) + '|3'!r}: true, 'Gone.mkv|2': true}})")
+            evaluate(f"root.sentBy = ({{{str(video)!r}: {{from: 'encoder', fromName: 'Encoder', sendBack: true}}}})")
+            QTest.qWait(600)
+            dialog.close_for_shutdown()
+            dialog, evaluate = self.open(settings)
+            self.assertEqual([row["path"] for row in dialog.state["inputs"]], [str(video)])
+            self.assertEqual(evaluate("Object.keys(root.skipped)"), [str(video) + "|3"])
+            self.assertTrue(evaluate(f"root.sentBy[{str(video)!r}].sendBack"))
+            evaluate("root.setRememberQueue(false)")
+            dialog.close_for_shutdown()
+            dialog, evaluate = self.open(settings)
+            self.assertEqual(dialog.state["inputs"], [])

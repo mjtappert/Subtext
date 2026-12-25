@@ -90,6 +90,9 @@ after a day.
 - **When a track's language isn't installed or is unknown:** the language Tesseract reads those tracks with.
   **Follow MediaFlo** uses MediaFlo's default subtitle language, which also names tracks that don't say their language.
 - **Replace subtitle files already there:** off by default, so Subtext never overwrites an existing SRT.
+- **Remember the queue:** on by default. Videos left in the queue come back the next time Subtext opens, with the
+  tracks you left out and, for videos another plugin sent, where their subtitles go back to. Videos changed since then
+  come back without your choices, and ones that are gone are left out. Needs MediaFlo 1.16.2 or later.
 - **Accept videos other plugins send:** off by default. When it's on, videos another plugin sends, such as finished
   disc rips, are added to Subtext's queue. MediaFlo keeps plugins from sending each other files until you allow it; turning this on asks first. Needs MediaFlo 1.15.0 or later.
 - **Read them right away:** off by default, and available while Subtext accepts videos. When it's on, Subtext reads
