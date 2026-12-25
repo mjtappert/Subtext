@@ -49,6 +49,56 @@ Rectangle {
     property int finishedTracks: 0
     property int totalTracks: 0
 
+    // MediaFlo's checkbox. It shows `shownState` and says what the user picked through `chosen`, then follows
+    // `shownState` again, so ticking a whole language later still updates a box the user clicked.
+    component TrackCheckBox: CheckBox {
+        id: box
+        property int shownState: Qt.Unchecked
+        signal chosen(bool on)
+        checkState: shownState
+        nextCheckState: function() { return box.checkState === Qt.Checked ? Qt.Unchecked : Qt.Checked }
+        onClicked: {
+            chosen(checkState === Qt.Checked)
+            checkState = Qt.binding(() => box.shownState)
+        }
+        opacity: enabled ? 1 : 0.6
+        spacing: 8
+        indicator: Rectangle {
+            x: box.leftPadding
+            y: (box.height - height) / 2
+            width: 18
+            height: 18
+            radius: 5 * theme.corner
+            color: box.checkState !== Qt.Unchecked ? theme.accent : box.hovered ? theme.raised : theme.window
+            border.width: box.visualFocus ? 2 : box.checkState !== Qt.Unchecked ? 0 : 1
+            border.color: box.visualFocus ? theme.text : theme.border
+            Glyph {
+                anchors.centerIn: parent
+                width: 12
+                height: 12
+                visible: box.checkState === Qt.Checked
+                iconName: "check"
+                ink: theme.accentText
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                width: 8
+                height: 2
+                radius: 1
+                visible: box.checkState === Qt.PartiallyChecked
+                color: theme.accentText
+            }
+        }
+        contentItem: Text {
+            leftPadding: box.indicator.width + 8
+            text: box.text
+            color: theme.text
+            font.pixelSize: 12
+            elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
     function key(path, index) { return path + "|" + index }
 
     function pictureTracks(row) {
@@ -127,13 +177,42 @@ Rectangle {
     }
 
     function toggleTrack(path, index, on) {
+        chooseTracks([key(path, index)], on)
+    }
+
+    function chooseTracks(keys, on) {
         const next = Object.assign({}, skipped)
-        if (on)
-            delete next[key(path, index)]
-        else
-            next[key(path, index)] = true
+        for (const name of keys) {
+            if (on)
+                delete next[name]
+            else
+                next[name] = true
+        }
         skipped = next
     }
+
+    // Each language's picture tracks across every video, so one tick chooses or drops that language everywhere.
+    readonly property var languageGroups: {
+        const groups = {}
+        for (const row of inputs)
+            for (const track of pictureTracks(row)) {
+                if (!groups[track.language])
+                    groups[track.language] = { language: track.language, label: track.languageLabel, keys: [] }
+                groups[track.language].keys.push(key(row.path, track.index))
+            }
+        return Object.values(groups).sort((first, second) => first.label.localeCompare(second.label))
+    }
+    // "All languages", or the ones chosen anywhere: "English, French +2".
+    readonly property string languageSummary: {
+        const chosen = languageGroups.filter(group => chosenIn(group) > 0)
+        if (chosen.length === languageGroups.length && languageGroups.every(group => chosenIn(group) === group.keys.length))
+            return qsTr("All languages")
+        if (chosen.length === 0)
+            return qsTr("No languages")
+        const names = chosen.map(group => group.label.replace(/ \([^)]*\)$/, ""))
+        return names.length <= 2 ? names.join(", ") : qsTr("%1, %2 +%3").arg(names[0]).arg(names[1]).arg(names.length - 2)
+    }
+    function chosenIn(group) { return group.keys.filter(name => !skipped[name]).length }
 
     // Videos other plugins send (MediaFlo 1.15.0 and later), queued only while the user lets Subtext accept them.
     readonly property bool canAccept: job.receivesFiles === true && typeof host.setAcceptsFiles === "function"
@@ -968,6 +1047,60 @@ Rectangle {
                 font.pixelSize: 12
                 elide: Text.ElideRight
             }
+            // Each language across every video: tick English and French to read those in all of them.
+            ActionButton {
+                id: languagesButton
+                objectName: "subtextLanguages"
+                visible: root.languageGroups.length > 1
+                text: root.languageSummary + "  \u2304"
+                enabled: !root.reading
+                tip: qsTr("Choose which languages to read in every video")
+                Accessible.name: qsTr("Languages: %1").arg(root.languageSummary)
+                onClicked: languagesMenu.opened ? languagesMenu.close() : languagesMenu.popup(languagesButton, 0, languagesButton.height + 4)
+                Menu {
+                    id: languagesMenu
+                    objectName: "subtextLanguagesMenu"
+                    MenuItem {
+                        objectName: "subtextLanguagesAll"
+                        iconName: "check"
+                        leadWidth: 18
+                        text: qsTr("All languages")
+                        onTriggered: root.chooseTracks(root.languageGroups.reduce((keys, group) => keys.concat(group.keys), []), true)
+                    }
+                    MenuItem {
+                        objectName: "subtextLanguagesNone"
+                        iconName: "remove"
+                        leadWidth: 18
+                        text: qsTr("No languages")
+                        onTriggered: root.chooseTracks(root.languageGroups.reduce((keys, group) => keys.concat(group.keys), []), false)
+                    }
+                    MenuSeparator {}
+                    Instantiator {
+                        model: root.languageGroups
+                        // Check boxes rather than menu items, so the menu stays open while several are ticked.
+                        delegate: TrackCheckBox {
+                            id: languageCheck
+                            required property var modelData
+                            readonly property int total: modelData.keys.length
+                            readonly property int chosenCount: root.chosenIn(modelData)
+                            objectName: "subtextLanguage_" + modelData.language
+                            width: languagesMenu.availableWidth
+                            leftPadding: 10
+                            rightPadding: 12
+                            topPadding: 6
+                            bottomPadding: 6
+                            shownState: chosenCount === total ? Qt.Checked : chosenCount === 0 ? Qt.Unchecked : Qt.PartiallyChecked
+                            text: chosenCount > 0 && chosenCount < total
+                                ? qsTr("%1 · %2 of %3").arg(modelData.label).arg(chosenCount).arg(total)
+                                : qsTr("%1 · %2").arg(modelData.label).arg(total)
+                            Accessible.name: qsTr("%1: %2 of %3 tracks chosen").arg(modelData.label).arg(chosenCount).arg(total)
+                            onChosen: on => root.chooseTracks(languageCheck.modelData.keys, on)
+                        }
+                        onObjectAdded: (index, object) => languagesMenu.insertItem(index + 3, object)
+                        onObjectRemoved: (index, object) => languagesMenu.removeItem(object)
+                    }
+                }
+            }
             ActionButton {
                 objectName: "subtextClear"
                 text: qsTr("Clear")
@@ -1069,41 +1202,12 @@ Rectangle {
                             readonly property var result: root.results[trackKey] || ({ state: "", text: "", srt: "" })
                             Layout.fillWidth: true
                             spacing: 8
-                            CheckBox {
-                                id: trackCheck
+                            TrackCheckBox {
                                 Layout.fillWidth: true
                                 enabled: !root.reading
-                                checked: !root.skipped[trackRow.trackKey]
+                                shownState: root.skipped[trackRow.trackKey] ? Qt.Unchecked : Qt.Checked
                                 text: root.trackText(trackRow.modelData)
-                                onToggled: root.toggleTrack(videoCard.modelData.path, trackRow.modelData.index, checked)
-                                opacity: enabled ? 1 : 0.6
-                                spacing: 8
-                                indicator: Rectangle {
-                                    x: trackCheck.leftPadding
-                                    y: (trackCheck.height - height) / 2
-                                    width: 18
-                                    height: 18
-                                    radius: 5 * theme.corner
-                                    color: trackCheck.checked ? theme.accent : trackCheck.hovered ? theme.raised : theme.window
-                                    border.width: trackCheck.visualFocus ? 2 : trackCheck.checked ? 0 : 1
-                                    border.color: trackCheck.visualFocus ? theme.text : theme.border
-                                    Glyph {
-                                        anchors.centerIn: parent
-                                        width: 12
-                                        height: 12
-                                        visible: trackCheck.checked
-                                        iconName: "check"
-                                        ink: theme.accentText
-                                    }
-                                }
-                                contentItem: Text {
-                                    leftPadding: trackCheck.indicator.width + 8
-                                    text: trackCheck.text
-                                    color: theme.text
-                                    font.pixelSize: 12
-                                    elide: Text.ElideRight
-                                    verticalAlignment: Text.AlignVCenter
-                                }
+                                onChosen: on => root.toggleTrack(videoCard.modelData.path, trackRow.modelData.index, on)
                             }
                             StatusPill {
                                 visible: label !== ""
