@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.4
+
+- With MediaFlo 1.18.3 or later, Subtext no longer says Tesseract is missing when it is slow to answer the first time,
+  as it can be just after the computer starts. MediaFlo 1.18.3 gives a plugin's quick questions two seconds, so Subtext
+  asks again until Tesseract has said which languages it reads.
+
 ## 0.4.3
 
 - Subtext can be seen and controlled from MediaFlo on another computer: its list of videos with their progress, the
