@@ -1,0 +1,66 @@
+name: Tests
+
+# The plugin's tests, run against MediaFlo's main branch, so a change on either side that breaks the plugin shows
+# up before a release. MediaFlo is checked out beside the plugin, where the tests look for it ($MEDIAFLO).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # Weekly as well, to catch a MediaFlo change that breaks the plugin while the plugin itself is quiet.
+  schedule:
+    - cron: "17 6 * * 1"
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: plugin
+      - uses: actions/checkout@v4
+        with:
+          repository: mjtappert/MediaFlo
+          ref: main
+          path: MediaFlo
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install FFmpeg
+        run: |
+          curl -fsSL --retry 3 https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.1-latest-linux64-gpl-9.1.tar.xz \
+            | tar -xJ -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/ffmpeg-n9.1-latest-linux64-gpl-9.1/bin" >> "$GITHUB_PATH"
+      - name: Install Qt's system libraries
+        timeout-minutes: 10
+        run: |
+          sudo sed -i -E 's#mirror\+file:/etc/apt/apt-mirrors\.txt|https?://[a-z0-9.-]*archive\.ubuntu\.com/ubuntu/?#http://azure.archive.ubuntu.com/ubuntu/#g' \
+            /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list 2>/dev/null || true
+          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "15";\n' | sudo tee /etc/apt/apt.conf.d/99mediaflo-retries >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - name: Install Python packages
+        run: |
+          python -m pip install -r MediaFlo/requirements.txt
+          if [ -f plugin/requirements.txt ]; then python -m pip install -r plugin/requirements.txt; fi
+      - name: Load the plugin in MediaFlo
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONPATH: ${{ github.workspace }}/MediaFlo
+        run: |
+          python -c "from mediaflo.plugins import load_plugin; plugin = load_plugin('plugin'); print(plugin.name, plugin.version, 'loads in MediaFlo')"
+      - name: Run the tests
+        working-directory: plugin
+        env:
+          QT_QPA_PLATFORM: offscreen
+          MEDIAFLO: ${{ github.workspace }}/MediaFlo
+        shell: bash
+        # The tests that need MediaFlo skip without it; here it is always there, so one skipping for it is a failure.
+        run: |
+          set -o pipefail
+          python -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          if grep -E "skipped .*(MediaFlo|MEDIAFLO)" "$RUNNER_TEMP/tests.log"; then
+            echo "::error::Tests that need MediaFlo were skipped."
+            exit 1
+          fi
