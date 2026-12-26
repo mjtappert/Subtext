@@ -5,7 +5,7 @@
   "icon": "image",
   "logo": "logo.svg",
   "symbol": "symbol.svg",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "mediaflo": "1.14.7",
   "entry": "Subtext.qml",
   "worker": "subtext.py",

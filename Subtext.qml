@@ -469,11 +469,31 @@ Rectangle {
     function refreshTools() {
         if (!supported)
             return
+        toolsRetry.left = 8
+        askTools()
+    }
+
+    function askTools() {
         const answer = host.queryAction("tools", { tesseract: saved.tesseract || "" })
         try {
             toolInfo = JSON.parse(answer)
+            toolsRetry.stop()
         } catch (error) {
             toolInfo = { ffmpeg: "", ffprobe: "", tesseract: "", languages: [] }
+            // MediaFlo 1.18.3 and later answer "" to a question that takes more than two seconds, such as asking
+            // Tesseract its languages the first time, and keep the answer once it is in; so Subtext asks again.
+            if (answer === "" && toolsRetry.left > 0)
+                toolsRetry.restart()
+        }
+    }
+
+    Timer {
+        id: toolsRetry
+        property int left: 0
+        interval: 1500
+        onTriggered: {
+            left -= 1
+            askTools()
         }
     }
 
