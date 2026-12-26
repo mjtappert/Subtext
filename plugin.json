@@ -5,7 +5,7 @@
   "icon": "image",
   "logo": "logo.svg",
   "symbol": "symbol.svg",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "mediaflo": "1.14.7",
   "entry": "Subtext.qml",
   "worker": "subtext.py",
@@ -15,5 +15,46 @@
   "tray": true,
   "app": true,
   "stage": "beta",
-  "receives": true
+  "receives": true,
+  "flow": {
+    "does": "Reads picture subtitles as text and saves them as SRT files",
+    "how": "Tesseract OCR",
+    "inputs": [
+      {
+        "id": "add",
+        "kind": "manual",
+        "label": "videos you add"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "beside",
+        "kind": "beside",
+        "label": "SRT beside each video",
+        "auto": true,
+        "configure": "saveTo",
+        "on": {
+          "setting": "saveTo",
+          "default": "folder",
+          "is": "beside"
+        }
+      },
+      {
+        "id": "folder",
+        "kind": "folder",
+        "label": "Subtitles",
+        "path": {
+          "setting": "outputFolder",
+          "default": "~/Videos/Subtext"
+        },
+        "auto": true,
+        "configure": "outputFolder",
+        "on": {
+          "setting": "saveTo",
+          "default": "folder",
+          "is": "folder"
+        }
+      }
+    ]
+  }
 }
