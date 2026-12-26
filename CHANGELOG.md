@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.5
+
+- Subtext shows up in MediaFlo 1.18.4's AutomationFlo with what it does and where its SRT files go: beside each
+  video, or in the folder you chose, following the setting. Open in AutomationFlo opens Subtext's settings. Older
+  MediaFlo is unaffected.
+
 ## 0.4.4
 
 - With MediaFlo 1.18.3 or later, Subtext no longer says Tesseract is missing when it is slow to answer the first time,
