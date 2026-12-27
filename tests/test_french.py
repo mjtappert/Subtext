@@ -39,8 +39,12 @@ class FrenchTests(unittest.TestCase):
 
     def test_placeholders_survive_translation(self):
         for english, translated in catalog(HERE / "locale" / "fr.po").items():
-            for form in translated if isinstance(translated, list) else [translated]:
+            forms = translated if isinstance(translated, list) else [translated]
+            for number, form in enumerate(forms):
                 for mark in set(re.findall(r"%\d|%n|\{[a-z_]+(?::[^}]*)?\}", english)):
+                    # A singular form may say "this file" rather than "1 file", so only the plural must keep %n.
+                    if mark == "%n" and number < len(forms) - 1:
+                        continue
                     self.assertIn(mark, form, f"{english!r} → {form!r} lost {mark}")
 
 

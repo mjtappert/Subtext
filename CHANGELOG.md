@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.6
+
+- **French.** With MediaFlo 1.19.4 or later set to French, Subtext shows in French: its window, settings, messages, and its part in AutomationFlo. Older MediaFlo is unaffected.
+
 ## 0.4.5
 
 - Subtext shows up in MediaFlo 1.18.4's AutomationFlo with what it does and where its SRT files go: beside each
