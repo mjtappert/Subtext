@@ -1,0 +1,572 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: fr\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Unknown language"
+msgstr "Langue inconnue"
+
+msgid "Blu-ray"
+msgstr "Blu-ray"
+
+msgid "DVD"
+msgstr "DVD"
+
+msgid "CC"
+msgstr "CC"
+
+msgid "forced"
+msgstr "forcés"
+
+msgid "%1 pictures"
+msgstr "%1 images"
+
+msgid "All languages"
+msgstr "Toutes les langues"
+
+msgid "No languages"
+msgstr "Aucune langue"
+
+msgid "%1, %2 +%3"
+msgstr "%1, %2 +%3"
+
+msgid "1 track"
+msgstr "1 piste"
+
+msgid "All %1 tracks"
+msgstr "Les %1 pistes"
+
+msgid "No tracks"
+msgstr "Aucune piste"
+
+msgid "%1 sent a video."
+msgstr "%1 a envoyé une vidéo."
+
+msgid "%1 sent %2 videos."
+msgstr "%1 a envoyé %2 vidéos."
+
+msgid "A plugin"
+msgstr "Un plugin"
+
+msgid "It has no picture subtitles to read."
+msgstr "Elle n’a pas de sous-titres en image à lire."
+
+msgid "Subtext couldn't open it."
+msgstr "Subtext n’a pas pu l’ouvrir."
+
+msgid "Reading was stopped."
+msgstr "La lecture a été arrêtée."
+
+msgid "No subtitles were read."
+msgstr "Aucun sous-titre n’a été lu."
+
+msgid "%1 isn't accepting subtitles from other plugins, so they stay in Subtext's folder."
+msgstr "%1 n’accepte pas les sous-titres des autres plugins : ils restent donc dans le dossier de Subtext."
+
+msgid "Subtext couldn't open that folder."
+msgstr "Subtext n’a pas pu ouvrir ce dossier."
+
+msgid "Small"
+msgstr "Petite"
+
+msgid "Standard"
+msgstr "Standard"
+
+msgid "Large"
+msgstr "Grande"
+
+msgid "Maximize"
+msgstr "Agrandir"
+
+msgid "Full screen"
+msgstr "Plein écran"
+
+msgid "Tesseract was not found. Subtext's settings show how to install it."
+msgstr "Tesseract est introuvable. Les paramètres de Subtext expliquent comment l’installer."
+
+msgid "Tesseract was not found."
+msgstr "Tesseract est introuvable."
+
+msgid "Reading subtitles"
+msgstr "Lecture des sous-titres"
+
+msgid "Could not start."
+msgstr "Impossible de démarrer."
+
+#, qt-format
+msgid "%n lines"
+msgid_plural "%n lines"
+msgstr[0] "%n ligne"
+msgstr[1] "%n lignes"
+
+msgid "Stopped"
+msgstr "Arrêté"
+
+#, qt-format
+msgid "%n subtitle files written"
+msgid_plural "%n subtitle files written"
+msgstr[0] "%n fichier de sous-titres écrit"
+msgstr[1] "%n fichiers de sous-titres écrits"
+
+#, qt-format
+msgid "%n failed"
+msgid_plural "%n failed"
+msgstr[0] "%n en échec"
+msgstr[1] "%n en échec"
+
+msgid "stopped"
+msgstr "arrêté"
+
+msgid "Subtext"
+msgstr "Subtext"
+
+#, qt-format
+msgid "%n subtitle files are ready to review."
+msgid_plural "%n subtitle files are ready to review."
+msgstr[0] "%n fichier de sous-titres est prêt à vérifier."
+msgstr[1] "%n fichiers de sous-titres sont prêts à vérifier."
+
+#, qt-format
+msgid "%n subtitle files are ready."
+msgid_plural "%n subtitle files are ready."
+msgstr[0] "%n fichier de sous-titres est prêt."
+msgstr[1] "%n fichiers de sous-titres sont prêts."
+
+msgid "Those subtitle files are gone."
+msgstr "Ces fichiers de sous-titres n’existent plus."
+
+msgid "Reading %1%"
+msgstr "Lecture %1 %"
+
+msgid "Reading"
+msgstr "Lecture"
+
+msgid "Failed"
+msgstr "Échec"
+
+msgid "Waiting"
+msgstr "En attente"
+
+msgid "No picture subtitles"
+msgstr "Pas de sous-titres en image"
+
+msgid "%1 read · %2 failed"
+msgstr "%1 lus · %2 en échec"
+
+#, qt-format
+msgid "%n tracks to read"
+msgid_plural "%n tracks to read"
+msgstr[0] "%n piste à lire"
+msgstr[1] "%n pistes à lire"
+
+msgid "Follow MediaFlo"
+msgstr "Suivre MediaFlo"
+
+msgid "Add %1 when the track is marked"
+msgstr "Ajouter %1 quand la piste est marquée"
+
+msgid "Don't add %1"
+msgstr "Ne pas ajouter %1"
+
+msgid "Read %1"
+msgstr "Lire %1"
+
+#, qt-format
+msgid "%n tracks across the queue"
+msgid_plural "%n tracks across the queue"
+msgstr[0] "%n piste dans la file"
+msgstr[1] "%n pistes dans la file"
+
+#, qt-format
+msgid "%n subtitle files ready to review"
+msgid_plural "%n subtitle files ready to review"
+msgstr[0] "%n fichier de sous-titres prêt à vérifier"
+msgstr[1] "%n fichiers de sous-titres prêts à vérifier"
+
+msgid "No videos yet"
+msgstr "Pas encore de vidéos"
+
+#, qt-format
+msgid "%n videos"
+msgid_plural "%n videos"
+msgstr[0] "%n vidéo"
+msgstr[1] "%n vidéos"
+
+msgid "When a track's language isn't installed or is unknown"
+msgstr "Quand la langue d’une piste n’est pas installée ou est inconnue"
+
+msgid "Follow MediaFlo (%1)"
+msgstr "Suivre MediaFlo (%1)"
+
+msgid "Follow MediaFlo (none set, eng)"
+msgstr "Suivre MediaFlo (aucune définie, eng)"
+
+msgid "Save subtitles to"
+msgstr "Enregistrer les sous-titres dans"
+
+msgid "A folder"
+msgstr "Un dossier"
+
+msgid "Beside each video"
+msgstr "À côté de chaque vidéo"
+
+msgid "CC and SDH subtitles"
+msgstr "Sous-titres CC et SDH"
+
+msgid "Forced subtitles"
+msgstr "Sous-titres forcés"
+
+msgid "Replace subtitle files already there"
+msgstr "Remplacer les fichiers de sous-titres déjà présents"
+
+msgid "Add videos"
+msgstr "Ajouter des vidéos"
+
+msgid "Add folder"
+msgstr "Ajouter un dossier"
+
+msgid "A Blu-ray folder, or a folder of videos"
+msgstr "Un dossier Blu-ray, ou un dossier de vidéos"
+
+msgid "Read subtitles"
+msgstr "Lire les sous-titres"
+
+msgid "Remove"
+msgstr "Retirer"
+
+msgid "Clear"
+msgstr "Vider"
+
+msgid "Remove every video from Subtext's list? No files are deleted."
+msgstr "Retirer toutes les vidéos de la liste de Subtext ? Aucun fichier n’est supprimé."
+
+msgid "Subtext can't change that now."
+msgstr "Subtext ne peut pas changer cela maintenant."
+
+msgid "Subtext is busy. Try again in a moment."
+msgstr "Subtext est occupé. Réessayez dans un instant."
+
+msgid "Choose videos with Blu-ray or DVD subtitles to read first."
+msgstr "Choisissez d’abord des vidéos avec des sous-titres Blu-ray ou DVD à lire."
+
+msgid "Tesseract was not found on this computer. Subtext's settings show how to install it."
+msgstr "Tesseract est introuvable sur cet ordinateur. Les paramètres de Subtext expliquent comment l’installer."
+
+msgid "Subtext couldn't start reading."
+msgstr "Subtext n’a pas pu commencer la lecture."
+
+msgid "Wait for reading to finish first."
+msgstr "Attendez d’abord la fin de la lecture."
+
+msgid "Subtext can't do that."
+msgstr "Subtext ne peut pas faire cela."
+
+msgid "BETA"
+msgstr "BÊTA"
+
+msgid "Subtext is new. Check what it reads before relying on it."
+msgstr "Subtext est nouveau. Vérifiez ce qu’il lit avant de vous y fier."
+
+msgid "Picture subtitles, read as text."
+msgstr "Les sous-titres en image, lus comme du texte."
+
+msgid "Back to the videos"
+msgstr "Retour aux vidéos"
+
+msgid "Settings"
+msgstr "Paramètres"
+
+msgid "Reads Blu-ray (PGS) and DVD (VobSub) picture subtitles and saves them as SRT files beside the video."
+msgstr "Lit les sous-titres en image des Blu-ray (PGS) et DVD (VobSub) et les enregistre en fichiers SRT à côté de la vidéo."
+
+msgid "Text is read with %1 (%2), free software under the Apache License 2.0. Tesseract is installed separately and is not included with Subtext."
+msgstr "Le texte est lu avec %1 (%2), logiciel libre sous licence Apache 2.0. Tesseract s’installe à part et n’est pas inclus avec Subtext."
+
+msgid "Tesseract OCR %1"
+msgstr "Tesseract OCR %1"
+
+msgid "Tesseract OCR"
+msgstr "Tesseract OCR"
+
+msgid "Window size"
+msgstr "Taille de la fenêtre"
+
+msgid "Subtext needs Tesseract OCR and the language data for each language it reads."
+msgstr "Subtext a besoin de Tesseract OCR et des données de chaque langue qu’il lit."
+
+msgid "Tesseract"
+msgstr "Tesseract"
+
+msgid "Not found"
+msgstr "Introuvable"
+
+msgid "Browse…"
+msgstr "Parcourir…"
+
+msgid "Choose Tesseract"
+msgstr "Choisir Tesseract"
+
+msgid "Languages installed: %1."
+msgstr "Langues installées : %1."
+
+msgid "none"
+msgstr "aucune"
+
+msgid "On Windows, download the installer and tick the languages you need while installing."
+msgstr "Sous Windows, téléchargez le programme d’installation et cochez les langues voulues pendant l’installation."
+
+msgid "On macOS, run <b>brew install tesseract tesseract-lang</b>."
+msgstr "Sous macOS, lancez <b>brew install tesseract tesseract-lang</b>."
+
+msgid "On Linux, install the <b>tesseract</b> package and a language package for each language, such as <b>tesseract-ocr-fra</b> or <b>tesseract-data-fra</b>."
+msgstr "Sous Linux, installez le paquet <b>tesseract</b> et un paquet de langue pour chaque langue, comme <b>tesseract-ocr-fra</b> ou <b>tesseract-data-fra</b>."
+
+msgid "Tesseract was not found. Install it, or choose it above."
+msgstr "Tesseract est introuvable. Installez-le, ou choisissez-le ci-dessus."
+
+msgid "Tesseract for Windows"
+msgstr "Tesseract pour Windows"
+
+msgid "Tesseract install guide"
+msgstr "Guide d’installation de Tesseract"
+
+msgid "Open Clean up subtitles when reading finishes"
+msgstr "Ouvrir Nettoyer les sous-titres à la fin de la lecture"
+
+msgid "Remember the queue"
+msgstr "Garder la file en mémoire"
+
+msgid "Videos left in the queue come back the next time Subtext opens, with the tracks you left out."
+msgstr "Les vidéos restées dans la file reviennent à la prochaine ouverture de Subtext, avec les pistes que vous aviez écartées."
+
+msgid "MediaFlo lets plugins send each other files."
+msgstr "MediaFlo permet aux plugins de s’envoyer des fichiers."
+
+msgid "Let plugins send each other files in MediaFlo."
+msgstr "Autorisez les plugins à s’envoyer des fichiers dans MediaFlo."
+
+msgid "Allow"
+msgstr "Autoriser"
+
+msgid "Subtext accepts the videos other plugins send."
+msgstr "Subtext accepte les vidéos envoyées par les autres plugins."
+
+msgid "Turn on “Accept videos other plugins send” below."
+msgstr "Activez « Accepter les vidéos envoyées par d’autres plugins » ci-dessous."
+
+msgid "They're read in the background as they arrive."
+msgstr "Elles sont lues en arrière-plan à leur arrivée."
+
+msgid "Optional: turn on “Read them right away” below to read them in the background without asking."
+msgstr "Facultatif : activez « Les lire tout de suite » ci-dessous pour les lire en arrière-plan sans demander."
+
+msgid "In the encoder plugin, turn on its setting to accept subtitles other plugins send, so they go back to it."
+msgstr "Dans le plugin d’encodage, activez son option pour accepter les sous-titres envoyés par d’autres plugins, afin qu’ils lui reviennent."
+
+msgid "Working with other plugins"
+msgstr "Avec les autres plugins"
+
+msgid "An encoder plugin can send its videos here to have their picture subtitles read, and get the SRT files back to save beside its encodes. For that:"
+msgstr "Un plugin d’encodage peut envoyer ses vidéos ici pour faire lire leurs sous-titres en image, et récupérer les fichiers SRT pour les enregistrer à côté de ses encodages. Pour cela :"
+
+msgid "Accept videos other plugins send"
+msgstr "Accepter les vidéos envoyées par d’autres plugins"
+
+msgid "Read them right away"
+msgstr "Les lire tout de suite"
+
+msgid "Videos another plugin sends are read in the background, with the tracks it chose, and Subtext tells you when they're ready to review. A plugin that asked for the subtitles gets them, and gets them again after you fix them."
+msgstr "Les vidéos envoyées par un autre plugin sont lues en arrière-plan, avec les pistes qu’il a choisies, et Subtext vous prévient quand elles sont prêtes à vérifier. Le plugin qui a demandé les sous-titres les reçoit, et les reçoit à nouveau une fois corrigés."
+
+msgid "Videos another plugin sends are added to the list for you to read."
+msgstr "Les vidéos envoyées par un autre plugin sont ajoutées à la liste, pour que vous les lisiez."
+
+msgid "Advanced"
+msgstr "Avancé"
+
+msgid "Hide advanced settings"
+msgstr "Masquer les paramètres avancés"
+
+msgid "Show advanced settings"
+msgstr "Afficher les paramètres avancés"
+
+#, qt-format
+msgid "%n non-default settings"
+msgid_plural "%n non-default settings"
+msgstr[0] "%n paramètre modifié"
+msgstr[1] "%n paramètres modifiés"
+
+msgid "Picture cleanup"
+msgstr "Préparation des images"
+
+msgid "Subtext prepares each subtitle picture before Tesseract reads it. Turn a step off if a disc reads worse."
+msgstr "Subtext prépare chaque image de sous-titre avant que Tesseract la lise. Désactivez une étape si un disque se lit moins bien."
+
+msgid "Enlarge small text"
+msgstr "Agrandir le petit texte"
+
+msgid "Small letters are enlarged up to three times, to the size Tesseract reads best."
+msgstr "Les petites lettres sont agrandies jusqu’à trois fois, à la taille que Tesseract lit le mieux."
+
+msgid "Crop to the text"
+msgstr "Recadrer sur le texte"
+
+msgid "Empty space around the letters is cut away, so specks there aren't read as letters."
+msgstr "L’espace vide autour des lettres est retiré, pour que les taches ne soient pas lues comme des lettres."
+
+msgid "Find the letters by contrast"
+msgstr "Trouver les lettres par contraste"
+
+msgid "Each picture's own light and dark are told apart, so dim, grey, or soft-edged letters still read. Off, only bright letters count."
+msgstr "Le clair et le sombre de chaque image sont distingués, pour que les lettres pâles, grises ou floues se lisent quand même. Désactivé, seules les lettres claires comptent."
+
+msgid "Turn dark-on-light text around"
+msgstr "Inverser le texte sombre sur fond clair"
+
+msgid "Pictures that are mostly a light box are flipped, so their letters read too."
+msgstr "Les images surtout faites d’un cadre clair sont inversées, pour que leurs lettres se lisent aussi."
+
+msgid "Use the defaults"
+msgstr "Utiliser les valeurs par défaut"
+
+msgid "Speed and review"
+msgstr "Vitesse et vérification"
+
+msgid "Pictures read at once"
+msgstr "Images lues à la fois"
+
+msgid "1 (default)"
+msgstr "1 (par défaut)"
+
+msgid "More can read a long track sooner, but use more of the computer and its memory. Try 2 first."
+msgstr "Plus d’images à la fois lisent une longue piste plus vite, mais sollicitent davantage l’ordinateur et sa mémoire. Essayez d’abord 2."
+
+msgid "Keep pictures for Clean up subtitles"
+msgstr "Garder les images pour Nettoyer les sous-titres"
+
+msgid "Clean up subtitles shows the picture each subtitle was read from, to check the text against. They're deleted when their video leaves the queue."
+msgstr "Nettoyer les sous-titres montre l’image d’où chaque sous-titre a été lu, pour vérifier le texte. Elles sont supprimées quand leur vidéo quitte la file."
+
+msgid "Needs a newer MediaFlo to show them in Clean up subtitles. They're deleted when their video leaves the queue."
+msgstr "Il faut une version plus récente de MediaFlo pour les montrer dans Nettoyer les sous-titres. Elles sont supprimées quand leur vidéo quitte la file."
+
+msgid "Saving"
+msgstr "Enregistrement"
+
+msgid "Subtitles are named like their video, the way MediaFlo names subtitles: Movie.en.srt, Movie.en.cc.srt for CC or SDH, Movie.en.forced.srt. A disc backup's are named after its folder."
+msgstr "Les sous-titres sont nommés comme leur vidéo, à la manière de MediaFlo : Film.en.srt, Film.en.cc.srt pour CC ou SDH, Film.en.forced.srt. Ceux d’une sauvegarde de disque portent le nom de son dossier."
+
+msgid "Following MediaFlo, a track is CC/SDH or forced when its title says so, as in \"English SDH\", or, when it doesn't, when MediaFlo finds it from the text read."
+msgstr "En suivant MediaFlo, une piste est CC/SDH ou forcée quand son titre l’indique, comme « English SDH », ou sinon quand MediaFlo le déduit du texte lu."
+
+msgid "MediaFlo 1.14.8 or later can also tell CC/SDH and forced subtitles from their text."
+msgstr "MediaFlo 1.14.8 ou ultérieure sait aussi reconnaître les sous-titres CC/SDH et forcés à leur texte."
+
+msgid "Follow MediaFlo (needs MediaFlo 1.14.8)"
+msgstr "Suivre MediaFlo (MediaFlo 1.14.8 requis)"
+
+msgid "Folder"
+msgstr "Dossier"
+
+msgid "A disc backup's subtitles go in its folder, beside BDMV, never inside it."
+msgstr "Les sous-titres d’une sauvegarde de disque vont dans son dossier, à côté de BDMV, jamais dedans."
+
+msgid "Subtext makes the folder if it isn't there yet."
+msgstr "Subtext crée le dossier s’il n’existe pas encore."
+
+msgid "Open as an app"
+msgstr "Ouvrir comme une application"
+
+msgid "Add Subtext to your app launcher to open it on its own, without the MediaFlo window. MediaFlo waits in the system tray meanwhile."
+msgstr "Ajoutez Subtext à votre lanceur d’applications pour l’ouvrir seul, sans la fenêtre de MediaFlo. MediaFlo attend pendant ce temps dans la zone de notification."
+
+msgid "Subtext in the app launcher"
+msgstr "Subtext dans le lanceur d’applications"
+
+msgid "Subtext needs a newer MediaFlo"
+msgstr "Subtext a besoin d’une version plus récente de MediaFlo"
+
+msgid "Update MediaFlo to 1.14.7 or later to read subtitles."
+msgstr "Mettez MediaFlo à jour en 1.14.7 ou ultérieure pour lire des sous-titres."
+
+msgid "Looking for subtitles…"
+msgstr "Recherche des sous-titres…"
+
+msgid "Add MKV or MP4 files, .m2ts clips, or a Blu-ray folder, or drop them here."
+msgstr "Ajoutez des fichiers MKV ou MP4, des clips .m2ts ou un dossier Blu-ray, ou déposez-les ici."
+
+msgid "Drop to add"
+msgstr "Déposer pour ajouter"
+
+msgid "Choose which languages to read in every video"
+msgstr "Choisir les langues à lire dans chaque vidéo"
+
+msgid "Languages: %1"
+msgstr "Langues : %1"
+
+msgid "%1 · %2 of %3"
+msgstr "%1 · %2 sur %3"
+
+msgid "%1 · %2"
+msgstr "%1 · %2"
+
+msgid "%1: %2 of %3 tracks chosen"
+msgstr "%1 : %2 pistes choisies sur %3"
+
+msgid "Remove every video from Subtext's list. No files are deleted."
+msgstr "Retirer toutes les vidéos de la liste de Subtext. Aucun fichier n’est supprimé."
+
+msgid "Choose which subtitle tracks to read in this video"
+msgstr "Choisir les pistes de sous-titres à lire dans cette vidéo"
+
+msgid "Tracks: %1"
+msgstr "Pistes : %1"
+
+msgid "All tracks"
+msgstr "Toutes les pistes"
+
+msgid "Remove from the list"
+msgstr "Retirer de la liste"
+
+msgid "No picture subtitles. Text subtitles need no reading."
+msgstr "Pas de sous-titres en image. Les sous-titres texte n’ont pas besoin d’être lus."
+
+msgid "Starting…"
+msgstr "Démarrage…"
+
+msgid "Add videos with Blu-ray or DVD subtitles."
+msgstr "Ajoutez des vidéos avec des sous-titres Blu-ray ou DVD."
+
+msgid "Reading progress"
+msgstr "Progression de la lecture"
+
+msgid "Open folder"
+msgstr "Ouvrir le dossier"
+
+msgid "Open the folder of the last subtitles written"
+msgstr "Ouvrir le dossier des derniers sous-titres écrits"
+
+msgid "Open %1"
+msgstr "Ouvrir %1"
+
+msgid "Review and fix…"
+msgstr "Vérifier et corriger…"
+
+msgid "Open the written subtitles in Clean up subtitles"
+msgstr "Ouvrir les sous-titres écrits dans Nettoyer les sous-titres"
+
+msgid "Stop"
+msgstr "Arrêter"
+
+msgid "Reads picture subtitles as text and saves them as SRT files"
+msgstr "Lit les sous-titres en image comme du texte et les enregistre en fichiers SRT"
+
+msgid "videos you add"
+msgstr "vidéos que vous ajoutez"
+
+msgid "SRT beside each video"
+msgstr "SRT à côté de chaque vidéo"
+
+msgid "Subtitles"
+msgstr "Sous-titres"
