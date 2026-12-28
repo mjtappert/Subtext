@@ -21,8 +21,7 @@ Rectangle {
     readonly property var action: job.uploadAction || ({ name: "", running: false, ok: true, text: "", progress: -1 })
     readonly property var inputs: job.inputs || []
     readonly property bool scanning: job.scanning === true || job.busy === true && !reading
-    readonly property bool wide: width >= 620
-    // MediaFlo 1.14.8 and later share their subtitle settings, detection, and naming.
+        // MediaFlo 1.14.8 and later share their subtitle settings, detection, and naming.
     readonly property bool canFollow: job.subtitleSettings !== undefined
     readonly property string mediafloLanguage: canFollow ? (job.subtitleSettings.defaultLanguage || "") : ""
     // 0.1.3 kept these as switches; one turned off still means no tag.
@@ -99,6 +98,16 @@ Rectangle {
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
         }
+    }
+
+    // A grey capitals heading, like MediaFlo's table headings.
+    component GroupHeading: Text {
+        color: theme.muted
+        font.pixelSize: 11
+        font.weight: Font.DemiBold
+        font.letterSpacing: 1.1
+        font.capitalization: Font.AllUppercase
+        Accessible.role: Accessible.Heading
     }
 
     function key(path, index) { return path + "|" + index }
@@ -789,7 +798,7 @@ Rectangle {
                 { key: "start", label: qsTr("Read subtitles"), primary: true,
                   enabled: !reading && !scanning && chosenJobs.length > 0 },
                 { key: "remove", label: qsTr("Remove"), items: true, enabled: !reading },
-                { key: "clear", label: qsTr("Clear"), enabled: !reading && !scanning && inputs.length > 0,
+                { key: "clear", label: qsTr("Clear list"), enabled: !reading && !scanning && inputs.length > 0,
                   confirm: qsTr("Remove every video from Subtext's list? No files are deleted.") }
             ]
         }
@@ -902,12 +911,12 @@ Rectangle {
                         implicitWidth: betaText.implicitWidth + 12
                         implicitHeight: 16
                         radius: 4 * theme.corner
-                        color: Qt.rgba(theme.warning.r, theme.warning.g, theme.warning.b, 0.16)
+                        color: Qt.rgba(theme.orange.r, theme.orange.g, theme.orange.b, 0.16)
                         Text {
                             id: betaText
                             anchors.centerIn: parent
                             text: qsTr("BETA")
-                            color: theme.warning
+                            color: theme.orange
                             font.pixelSize: 9
                             font.weight: Font.Bold
                             font.letterSpacing: 0.6
@@ -929,7 +938,6 @@ Rectangle {
                 iconName: "settings"
                 primary: root.showSettings
                 tip: root.showSettings ? qsTr("Back to the videos") : qsTr("Settings")
-                Accessible.name: tip
                 onClicked: root.showSettings = !root.showSettings
             }
             AboutButton {
@@ -1055,8 +1063,63 @@ Rectangle {
             sequence: "F11"
             onActivated: root.host.toggleFullScreen()
         }
+        Shortcut {
+            sequence: "Escape"
+            enabled: root.showSettings
+            onActivated: root.showSettings = false
+        }
+        Shortcut {
+            sequences: ["Ctrl+Return", "Ctrl+Enter"]
+            enabled: root.supported && !root.showSettings && !root.reading && !root.scanning && root.chosenJobs.length > 0
+            onActivated: root.start()
+        }
 
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: theme.border }
+
+        // While reading: which track, and how far along the whole run is.
+        Rectangle {
+            objectName: "subtextProgress"
+            Layout.fillWidth: true
+            visible: root.reading && !root.showSettings
+            implicitHeight: progressColumn.implicitHeight + 20
+            color: Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.07)
+            ColumnLayout {
+                id: progressColumn
+                anchors { fill: parent; leftMargin: 16; rightMargin: 16; topMargin: 10; bottomMargin: 10 }
+                spacing: 6
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    StatusPill {
+                        level: "info"
+                        label: qsTr("Reading")
+                    }
+                    Text {
+                        objectName: "subtextProgressText"
+                        Layout.fillWidth: true
+                        text: root.action.text || qsTr("Starting…")
+                        color: theme.text
+                        font.pixelSize: 12
+                        elide: Text.ElideMiddle
+                    }
+                    Text {
+                        objectName: "subtextProgressPercent"
+                        text: qsTr("%1%").arg(Math.round(root.overallProgress * 100))
+                        color: theme.muted
+                        font.pixelSize: 12
+                        font.features: { "tnum": 1 }
+                    }
+                }
+                MediaProgressBar {
+                    Layout.fillWidth: true
+                    from: 0
+                    to: 1
+                    value: root.overallProgress
+                    indeterminate: root.action.progress < 0 && root.finishedTracks === 0
+                    Accessible.name: qsTr("Reading progress")
+                }
+            }
+        }
 
         // Settings, in place of the videos while open.
         Flickable {
@@ -1075,8 +1138,15 @@ Rectangle {
                 id: settingsColumn
                 x: 16
                 y: 16
-                width: settingsView.width - 32
+                width: Math.min(settingsView.width - 32, 820)
                 spacing: 12
+
+                ActionButton {
+                    objectName: "subtextBack"
+                    text: qsTr("Back to the videos")
+                    iconName: "undo"
+                    onClicked: root.showSettings = false
+                }
 
                 Card {
                     Layout.fillWidth: true
@@ -1119,15 +1189,14 @@ Rectangle {
                         linkColor: theme.accent
                         textFormat: Text.StyledText
                         readonly property string howTo: Qt.platform.os === "windows"
-                            ? qsTr("On Windows, download the installer and tick the languages you need while installing.")
+                            ? qsTr("On Windows, download the installer and tick the languages you need while installing. See %1.")
+                                .arg("<a href='https://github.com/stweil/tesseract/wiki'>" + qsTr("Tesseract for Windows") + "</a>")
                             : Qt.platform.os === "osx"
-                            ? qsTr("On macOS, run <b>brew install tesseract tesseract-lang</b>.")
-                            : qsTr("On Linux, install the <b>tesseract</b> package and a language package for each language, such as <b>tesseract-ocr-fra</b> or <b>tesseract-data-fra</b>.")
-                        text: (root.toolInfo.tesseract ? "" : qsTr("Tesseract was not found. Install it, or choose it above.") + " ")
-                            + howTo + " "
-                            + (Qt.platform.os === "windows"
-                               ? "<a href='https://github.com/stweil/tesseract/wiki'>" + qsTr("Tesseract for Windows") + "</a>"
-                               : "<a href='https://tesseract-ocr.github.io/tessdoc/Installation.html'>" + qsTr("Tesseract install guide") + "</a>")
+                            ? qsTr("On macOS, run <b>brew install tesseract tesseract-lang</b>. See %1.")
+                                .arg("<a href='https://tesseract-ocr.github.io/tessdoc/Installation.html'>" + qsTr("Tesseract install guide") + "</a>")
+                            : qsTr("On Linux, install the <b>tesseract</b> package and a language package for each language, such as <b>tesseract-ocr-fra</b> or <b>tesseract-data-fra</b>. See %1.")
+                                .arg("<a href='https://tesseract-ocr.github.io/tessdoc/Installation.html'>" + qsTr("Tesseract install guide") + "</a>")
+                        text: root.toolInfo.tesseract ? howTo : qsTr("Tesseract was not found. Install it, or choose it above.") + " " + howTo
                         onLinkActivated: link => Qt.openUrlExternally(link)
                         HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
                     }
@@ -1153,12 +1222,18 @@ Rectangle {
                         checked: root.saved.overwrite === true
                         onToggled: root.saveSetting("overwrite", checked)
                     }
+                    Hint {
+                        text: qsTr("Off, Subtext leaves an SRT file that is already there and skips that track.")
+                    }
                     FormSwitch {
                         objectName: "reviewWhenDone"
                         Layout.fillWidth: true
                         text: qsTr("Open Clean up subtitles when reading finishes")
                         checked: root.saved.reviewWhenDone === true
                         onToggled: root.saveSetting("reviewWhenDone", checked)
+                    }
+                    Hint {
+                        text: qsTr("MediaFlo's Clean up subtitles opens with the new files, to check and fix them.")
                     }
                     FormSwitch {
                         objectName: "rememberQueue"
@@ -1175,133 +1250,22 @@ Rectangle {
                         visible: root.canRememberQueue
                         text: qsTr("Videos left in the queue come back the next time Subtext opens, with the tracks you left out.")
                     }
-                    // What a handoff from an encoder plugin needs, ticked off as each is set.
-                    ColumnLayout {
-                        objectName: "handoffSetup"
-                        visible: root.canAccept
-                        Layout.fillWidth: true
-                        Layout.topMargin: 8
-                        spacing: 6
-                        readonly property var steps: [
-                            { name: "connected", shown: root.job.pluginsIsolated !== undefined, done: root.job.pluginsIsolated !== true,
-                              text: root.job.pluginsIsolated !== true ? qsTr("MediaFlo lets plugins send each other files.")
-                                                                       : qsTr("Let plugins send each other files in MediaFlo."),
-                              action: root.job.pluginsIsolated === true && typeof root.host.askToConnectPlugins === "function" ? qsTr("Allow") : "" },
-                            { name: "accepting", shown: true, done: root.acceptsFiles,
-                              text: root.acceptsFiles ? qsTr("Subtext accepts the videos other plugins send.")
-                                                      : qsTr("Turn on \u201cAccept videos other plugins send\u201d below.") },
-                            { name: "reading", shown: true, done: root.readsReceived,
-                              text: root.readsReceived ? qsTr("They're read in the background as they arrive.")
-                                                       : qsTr("Optional: turn on \u201cRead them right away\u201d below to read them in the background without asking.") },
-                            { name: "encoder", shown: true, info: true,
-                              text: qsTr("In the encoder plugin, turn on its setting to accept subtitles other plugins send, so they go back to it.") }
-                        ].filter(step => step.shown)
-                        Text {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            color: theme.text
-                            font.pixelSize: 13
-                            font.weight: Font.DemiBold
-                            text: qsTr("Working with other plugins")
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            color: theme.muted
-                            font.pixelSize: 12
-                            text: qsTr("An encoder plugin can send its videos here to have their picture subtitles read, and get the SRT files back to save beside its encodes. For that:")
-                        }
-                        Repeater {
-                            model: parent.steps
-                            delegate: RowLayout {
-                                id: handoffStep
-                                required property var modelData
-                                objectName: "handoffStep_" + modelData.name
-                                Layout.fillWidth: true
-                                spacing: 8
-                                Item {
-                                    Layout.alignment: Qt.AlignTop
-                                    Layout.topMargin: 1
-                                    implicitWidth: 14
-                                    implicitHeight: 14
-                                    Glyph {
-                                        anchors.fill: parent
-                                        visible: handoffStep.modelData.done === true
-                                        iconName: "check"
-                                        ink: theme.ready
-                                    }
-                                    Rectangle {
-                                        anchors.centerIn: parent
-                                        visible: handoffStep.modelData.done !== true
-                                        width: handoffStep.modelData.info ? 5 : 11
-                                        height: width
-                                        radius: width / 2
-                                        color: handoffStep.modelData.info ? theme.muted : "transparent"
-                                        border.width: handoffStep.modelData.info ? 0 : 1.5
-                                        border.color: theme.yellow
-                                    }
-                                }
-                                Text {
-                                    objectName: "handoffStepText"
-                                    Layout.fillWidth: true
-                                    wrapMode: Text.WordWrap
-                                    color: handoffStep.modelData.done === true ? theme.muted : theme.text
-                                    font.pixelSize: 12
-                                    text: handoffStep.modelData.text
-                                }
-                                ActionButton {
-                                    visible: !!handoffStep.modelData.action
-                                    text: handoffStep.modelData.action ?? ""
-                                    onClicked: root.host.askToConnectPlugins()
-                                }
-                            }
-                        }
-                    }
-                    FormSwitch {
-                        objectName: "acceptFiles"
-                        Layout.fillWidth: true
-                        visible: root.canAccept
-                        text: qsTr("Accept videos other plugins send")
-                        checked: root.acceptsFiles
-                        onToggled: {
-                            // Plugins are kept apart until the user allows it in MediaFlo's own question.
-                            if (!checked || root.job.pluginsIsolated !== true || typeof root.host.askToConnectPlugins !== "function"
-                                    || root.host.askToConnectPlugins())
-                                root.host.setAcceptsFiles(checked)
-                            checked = Qt.binding(() => root.acceptsFiles)
-                        }
-                    }
-                    FormSwitch {
-                        objectName: "readReceived"
-                        Layout.fillWidth: true
-                        visible: root.canAccept
-                        enabled: root.acceptsFiles
-                        text: qsTr("Read them right away")
-                        checked: root.readsReceived
-                        onToggled: {
-                            root.saveSetting("readReceived", checked)
-                            checked = Qt.binding(() => root.readsReceived)
-                        }
-                    }
-                    Text {
-                        visible: root.canAccept
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: theme.muted
-                        font.pixelSize: 12
-                        text: root.readsReceived
-                            ? qsTr("Videos another plugin sends are read in the background, with the tracks it chose, and Subtext tells you when they're ready to review. A plugin that asked for the subtitles gets them, and gets them again after you fix them.")
-                            : qsTr("Videos another plugin sends are added to the list for you to read.")
-                    }
+                }
 
+                Card {
+                    id: advancedCard
+                    objectName: "advancedCard"
+                    Layout.fillWidth: true
+                    title: qsTr("Advanced")
+                    description: qsTr("How Subtext prepares each picture and how many it reads at once. The defaults suit most discs.")
                     RowLayout {
                         objectName: "advancedReading"
                         Layout.fillWidth: true
-                        Layout.topMargin: 4
                         spacing: 10
                         ActionButton {
-                            text: (root.saved.advancedReading === true ? "\u25be  " : "\u25b8  ") + qsTr("Advanced")
-                            Accessible.name: root.saved.advancedReading === true ? qsTr("Hide advanced settings") : qsTr("Show advanced settings")
+                            objectName: "advancedToggle"
+                            text: root.saved.advancedReading === true ? qsTr("Hide advanced settings") : qsTr("Show advanced settings")
+                            iconName: root.saved.advancedReading === true ? "up" : "down"
                             onClicked: root.saveSetting("advancedReading", root.saved.advancedReading !== true)
                         }
                         StatusPill {
@@ -1325,12 +1289,7 @@ Rectangle {
                             Layout.preferredWidth: 1
                             Layout.alignment: Qt.AlignTop
                             spacing: 6
-                            Label {
-                                text: qsTr("Picture cleanup")
-                                color: theme.text
-                                font.weight: Font.DemiBold
-                                font.pixelSize: 14
-                            }
+                            GroupHeading { text: qsTr("Picture cleanup") }
                             Hint {
                                 Layout.fillWidth: true
                                 text: qsTr("Subtext prepares each subtitle picture before Tesseract reads it. Turn a step off if a disc reads worse.")
@@ -1377,12 +1336,7 @@ Rectangle {
                             Layout.preferredWidth: 1
                             Layout.alignment: Qt.AlignTop
                             spacing: 6
-                            Label {
-                                text: qsTr("Speed and review")
-                                color: theme.text
-                                font.weight: Font.DemiBold
-                                font.pixelSize: 14
-                            }
+                            GroupHeading { text: qsTr("Speed and review") }
                             Labeled {
                                 Layout.fillWidth: true
                                 label: qsTr("Pictures read at once")
@@ -1419,8 +1373,11 @@ Rectangle {
                     Layout.fillWidth: true
                     title: qsTr("Saving")
                     description: qsTr("Subtitles are named like their video, the way MediaFlo names subtitles: Movie.en.srt, Movie.en.cc.srt for CC or SDH, Movie.en.forced.srt. A disc backup's are named after its folder.")
-                        + (root.canFollow ? " " + qsTr("Following MediaFlo, a track is CC/SDH or forced when its title says so, as in \"English SDH\", or, when it doesn't, when MediaFlo finds it from the text read.")
-                            : " " + qsTr("MediaFlo 1.14.8 or later can also tell CC/SDH and forced subtitles from their text."))
+                    Hint {
+                        text: root.canFollow
+                            ? qsTr("Following MediaFlo, a track is CC/SDH or forced when its title says so, as in \"English SDH\", or, when it doesn't, when MediaFlo finds it from the text read.")
+                            : qsTr("MediaFlo 1.14.8 or later can also tell CC/SDH and forced subtitles from their text.")
+                    }
                     Repeater {
                         model: [
                             { key: "captionsTag", label: qsTr("CC and SDH subtitles"), tag: ".cc", value: root.captionsTag },
@@ -1491,6 +1448,109 @@ Rectangle {
                 }
 
                 Card {
+                    id: handoffCard
+                    objectName: "handoffCard"
+                    visible: root.canAccept
+                    Layout.fillWidth: true
+                    title: qsTr("Working with other plugins")
+                    description: qsTr("An encoder plugin can send its videos here to have their picture subtitles read, and get the SRT files back to save beside its encodes.")
+                    // What a handoff from an encoder plugin needs, ticked off as each is set.
+                    ColumnLayout {
+                        objectName: "handoffSetup"
+                        Layout.fillWidth: true
+                        spacing: 6
+                        readonly property var steps: [
+                            { name: "connected", shown: root.job.pluginsIsolated !== undefined, done: root.job.pluginsIsolated !== true,
+                              text: root.job.pluginsIsolated !== true ? qsTr("MediaFlo lets plugins send each other files.")
+                                                                       : qsTr("Let plugins send each other files in MediaFlo."),
+                              action: root.job.pluginsIsolated === true && typeof root.host.askToConnectPlugins === "function" ? qsTr("Allow") : "" },
+                            { name: "accepting", shown: true, done: root.acceptsFiles,
+                              text: root.acceptsFiles ? qsTr("Subtext accepts the videos other plugins send.")
+                                                      : qsTr("Turn on \u201cAccept videos other plugins send\u201d below.") },
+                            { name: "reading", shown: true, done: root.readsReceived,
+                              text: root.readsReceived ? qsTr("They're read in the background as they arrive.")
+                                                       : qsTr("Optional: turn on \u201cRead them right away\u201d below to read them in the background without asking.") },
+                            { name: "encoder", shown: true, info: true,
+                              text: qsTr("In the encoder plugin, turn on its setting to accept subtitles other plugins send, so they go back to it.") }
+                        ].filter(step => step.shown)
+                        Repeater {
+                            model: parent.steps
+                            delegate: RowLayout {
+                                id: handoffStep
+                                required property var modelData
+                                objectName: "handoffStep_" + modelData.name
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Item {
+                                    Layout.alignment: Qt.AlignTop
+                                    Layout.topMargin: 1
+                                    implicitWidth: 14
+                                    implicitHeight: 14
+                                    Glyph {
+                                        anchors.fill: parent
+                                        visible: handoffStep.modelData.done === true
+                                        iconName: "check"
+                                        ink: theme.ready
+                                    }
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        visible: handoffStep.modelData.done !== true
+                                        width: handoffStep.modelData.info ? 5 : 11
+                                        height: width
+                                        radius: width / 2
+                                        color: handoffStep.modelData.info ? theme.muted : "transparent"
+                                        border.width: handoffStep.modelData.info ? 0 : 1.5
+                                        border.color: theme.yellow
+                                    }
+                                }
+                                Text {
+                                    objectName: "handoffStepText"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    color: handoffStep.modelData.done === true ? theme.muted : theme.text
+                                    font.pixelSize: 12
+                                    text: handoffStep.modelData.text
+                                }
+                                ActionButton {
+                                    visible: !!handoffStep.modelData.action
+                                    text: handoffStep.modelData.action ?? ""
+                                    onClicked: root.host.askToConnectPlugins()
+                                }
+                            }
+                        }
+                    }
+                    FormSwitch {
+                        objectName: "acceptFiles"
+                        Layout.fillWidth: true
+                        text: qsTr("Accept videos other plugins send")
+                        checked: root.acceptsFiles
+                        onToggled: {
+                            // Plugins are kept apart until the user allows it in MediaFlo's own question.
+                            if (!checked || root.job.pluginsIsolated !== true || typeof root.host.askToConnectPlugins !== "function"
+                                    || root.host.askToConnectPlugins())
+                                root.host.setAcceptsFiles(checked)
+                            checked = Qt.binding(() => root.acceptsFiles)
+                        }
+                    }
+                    FormSwitch {
+                        objectName: "readReceived"
+                        Layout.fillWidth: true
+                        enabled: root.acceptsFiles
+                        text: qsTr("Read them right away")
+                        checked: root.readsReceived
+                        onToggled: {
+                            root.saveSetting("readReceived", checked)
+                            checked = Qt.binding(() => root.readsReceived)
+                        }
+                    }
+                    Hint {
+                        text: root.readsReceived
+                            ? qsTr("Videos another plugin sends are read in the background, with the tracks it chose, and Subtext tells you when they're ready to review. A plugin that asked for the subtitles gets them, and gets them again after you fix them.")
+                            : qsTr("Videos another plugin sends are added to the list for you to read.")
+                    }
+                }
+
+                Card {
                     visible: !!root.job.app && root.job.app.supported === true
                     Layout.fillWidth: true
                     title: qsTr("Open as an app")
@@ -1535,7 +1595,7 @@ Rectangle {
             iconName: "video"
             busy: root.scanning
             title: root.scanning ? qsTr("Looking for subtitles…") : qsTr("No videos yet")
-            hint: qsTr("Add MKV or MP4 files, .m2ts clips, or a Blu-ray folder, or drop them here.")
+            hint: qsTr("Add videos or a Blu-ray folder, or drop them here.")
             dropTarget: true
             dropping: dropArea.containsDrag
             dropTitle: qsTr("Drop to add")
@@ -1544,6 +1604,7 @@ Rectangle {
         }
 
         RowLayout {
+            id: queueBar
             objectName: "subtextQueueBar"
             visible: !root.showSettings && root.supported && root.inputs.length > 0
             Layout.fillWidth: true
@@ -1551,6 +1612,10 @@ Rectangle {
             Layout.leftMargin: 16
             Layout.rightMargin: 16
             spacing: 8
+            // Labels stay while the row's buttons fit with room left for the count.
+            readonly property real labelledWidth: (languagesButton.visible ? languagesButton.labelledWidth + spacing : 0)
+                + clearButton.labelledWidth + spacing
+            readonly property bool roomy: width >= labelledWidth + 90
             Text {
                 Layout.fillWidth: true
                 text: qsTr("%n videos", "", root.inputs.length)
@@ -1563,7 +1628,10 @@ Rectangle {
                 id: languagesButton
                 objectName: "subtextLanguages"
                 visible: root.languageGroups.length > 1
-                text: root.languageSummary + "  \u2304"
+                text: root.languageSummary + " \u25be"
+                iconName: "tag"
+                roomy: queueBar.roomy
+                Layout.maximumWidth: Math.max(160, queueBar.width * 0.6)
                 enabled: !root.reading
                 tip: qsTr("Choose which languages to read in every video")
                 Accessible.name: qsTr("Languages: %1").arg(root.languageSummary)
@@ -1613,9 +1681,11 @@ Rectangle {
                 }
             }
             ActionButton {
+                id: clearButton
                 objectName: "subtextClear"
-                text: qsTr("Clear")
+                text: qsTr("Clear list")
                 iconName: "trash"
+                roomy: queueBar.roomy
                 enabled: !root.reading && !root.scanning
                 tip: qsTr("Remove every video from Subtext's list. No files are deleted.")
                 onClicked: root.clearQueue()
@@ -1684,7 +1754,7 @@ Rectangle {
                                 Layout.fillWidth: true
                                 text: videoCard.modelData.summary || ""
                                 color: theme.muted
-                                font.pixelSize: 11
+                                font.pixelSize: 12
                                 elide: Text.ElideRight
                             }
                         }
@@ -1693,20 +1763,13 @@ Rectangle {
                             objectName: "subtextTracks"
                             visible: videoCard.tracks.length > 0
                             Layout.maximumWidth: Math.max(120, videoCard.width * 0.45)
-                            text: root.trackSummary(videoCard.modelData.path, videoCard.tracks) + "  \u2304"
+                            text: root.trackSummary(videoCard.modelData.path, videoCard.tracks) + " \u25be"
+                            iconName: "image"
+                            roomy: videoCard.width >= 480
                             enabled: !root.reading
                             tip: qsTr("Choose which subtitle tracks to read in this video")
                             Accessible.name: qsTr("Tracks: %1").arg(root.trackSummary(videoCard.modelData.path, videoCard.tracks))
                             onClicked: trackMenu.opened ? trackMenu.close() : trackMenu.popup(trackButton, trackButton.width - trackMenu.width, trackButton.height + 4)
-                            contentItem: Text {
-                                text: trackButton.text
-                                color: trackButton.ink
-                                font.pixelSize: 13
-                                font.weight: Font.DemiBold
-                                elide: Text.ElideRight
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                            }
                             Menu {
                                 id: trackMenu
                                 objectName: "subtextTrackMenu"
@@ -1749,7 +1812,6 @@ Rectangle {
                             iconName: "remove"
                             enabled: !root.reading
                             tip: qsTr("Remove from the list")
-                            Accessible.name: tip
                             onClicked: root.removeVideo(videoCard.index)
                         }
                     }
@@ -1795,77 +1857,81 @@ Rectangle {
             footer: Item { width: 1; height: 8 }
         }
 
-        // Footer: progress, then the actions.
+        // Footer: what's ready or written, then the actions.
         Rectangle {
             id: footerBar
             Layout.fillWidth: true
-            implicitHeight: footerRow.implicitHeight + 24
+            implicitHeight: footerRow.implicitHeight + 20
             color: theme.panel
             visible: !root.showSettings && root.supported
             Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: theme.border }
             RowLayout {
                 id: footerRow
-                anchors.fill: parent
-                anchors.margins: 12
-                anchors.leftMargin: 16
-                anchors.rightMargin: 16
-                spacing: 8
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 4
-                    Text {
-                        Layout.fillWidth: true
-                        color: theme.muted
-                        font.pixelSize: 12
-                        elide: Text.ElideRight
-                        text: root.reading ? (root.action.text || qsTr("Starting…"))
-                            : root.readyToReview && root.doneCount > 0 ? qsTr("%n subtitle files ready to review", "", root.doneCount)
-                            : root.pictureTrackCount === 0 ? qsTr("Add videos with Blu-ray or DVD subtitles.")
-                            : root.chosenJobs.length === 0 && root.doneCount > 0 ? qsTr("%n subtitle files written", "", root.doneCount)
-                            : qsTr("%n tracks to read", "", root.chosenJobs.length)
-                    }
-                    MediaProgressBar {
-                        visible: root.reading
-                        Layout.fillWidth: true
-                        from: 0
-                        to: 1
-                        value: root.overallProgress
-                        indeterminate: root.action.progress < 0 && root.finishedTracks === 0
-                        Accessible.name: qsTr("Reading progress")
-                    }
+                anchors { fill: parent; margins: 10; leftMargin: 16; rightMargin: 16 }
+                spacing: 10
+                // Labels stay while every button fits with its label and room is left for the summary.
+                readonly property real labelledWidth: (addButton.visible ? addButton.labelledWidth + spacing : 0)
+                    + openFolderButton.labelledWidth + reviewButton.labelledWidth + startButton.labelledWidth + 2 * spacing
+                readonly property bool roomy: width >= labelledWidth + 200
+                StatusPill {
+                    id: statusPill
+                    objectName: "subtextStatus"
+                    visible: !root.reading && root.doneCount > 0 && (root.readyToReview || root.chosenJobs.length === 0)
+                    level: "good"
+                    label: qsTr("%n files written", "", root.doneCount)
                 }
+                Text {
+                    objectName: "subtextSummary"
+                    visible: !statusPill.visible
+                    Layout.fillWidth: true
+                    color: theme.muted
+                    font.pixelSize: 12
+                    elide: Text.ElideRight
+                    text: root.reading ? qsTr("%1 of %2 tracks read").arg(root.finishedTracks).arg(root.totalTracks)
+                        : root.pictureTrackCount === 0 ? qsTr("Add videos with Blu-ray or DVD subtitles.")
+                        : qsTr("%n tracks to read", "", root.chosenJobs.length)
+                }
+                Item { Layout.fillWidth: true; visible: statusPill.visible }
                 ActionButton {
-                    visible: root.wide && root.inputs.length > 0
+                    id: addButton
+                    visible: root.inputs.length > 0
                     text: qsTr("Add videos")
                     iconName: "add"
+                    roomy: footerRow.roomy
                     enabled: !root.reading
                     onClicked: root.host.pickFiles()
                 }
                 ActionButton {
+                    id: openFolderButton
                     objectName: "subtextOpenFolder"
-                    text: root.wide ? qsTr("Open folder") : ""
+                    text: qsTr("Open folder")
                     iconName: "folder"
+                    roomy: footerRow.roomy
                     enabled: root.openableFolder !== ""
                     tip: root.saved.saveTo === "beside" ? qsTr("Open the folder of the last subtitles written")
                         : qsTr("Open %1").arg(root.openableFolder)
-                    Accessible.name: qsTr("Open folder")
                     onClicked: root.openOutputFolder()
                 }
                 ActionButton {
+                    id: reviewButton
                     objectName: "subtextReview"
-                    text: qsTr("Review and fix…")
+                    text: qsTr("Clean up subtitles…")
                     iconName: "wand"
+                    roomy: footerRow.roomy
                     primary: root.readyToReview && !root.reading
                     enabled: !root.reading && root.doneCount > 0
-                    tip: qsTr("Open the written subtitles in Clean up subtitles")
+                    tip: qsTr("Open the written subtitles in MediaFlo's Clean up subtitles window")
                     onClicked: root.review()
                 }
                 ActionButton {
+                    id: startButton
                     objectName: "subtextStart"
                     primary: !root.reading && !root.readyToReview
                     danger: root.reading
                     text: root.reading ? qsTr("Stop") : qsTr("Read subtitles")
                     iconName: root.reading ? "stop" : "play"
+                    roomy: footerRow.roomy
+                    tip: root.reading ? "" : qsTr("Read the chosen subtitle tracks (Ctrl+Enter)")
                     enabled: root.reading ? !root.stopping : root.chosenJobs.length > 0 && !root.scanning
                     onClicked: root.reading ? root.stop() : root.start()
                 }

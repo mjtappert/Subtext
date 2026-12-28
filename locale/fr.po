@@ -235,8 +235,8 @@ msgstr "Lire les sous-titres"
 msgid "Remove"
 msgstr "Retirer"
 
-msgid "Clear"
-msgstr "Vider"
+msgid "Clear list"
+msgstr "Vider la liste"
 
 msgid "Remove every video from Subtext's list? No files are deleted."
 msgstr "Retirer toutes les vidéos de la liste de Subtext ? Aucun fichier n’est supprimé."
@@ -313,14 +313,14 @@ msgstr "Langues installées : %1."
 msgid "none"
 msgstr "aucune"
 
-msgid "On Windows, download the installer and tick the languages you need while installing."
-msgstr "Sous Windows, téléchargez le programme d’installation et cochez les langues voulues pendant l’installation."
+msgid "On Windows, download the installer and tick the languages you need while installing. See %1."
+msgstr "Sous Windows, téléchargez le programme d’installation et cochez les langues voulues pendant l’installation. Voir %1."
 
-msgid "On macOS, run <b>brew install tesseract tesseract-lang</b>."
-msgstr "Sous macOS, lancez <b>brew install tesseract tesseract-lang</b>."
+msgid "On macOS, run <b>brew install tesseract tesseract-lang</b>. See %1."
+msgstr "Sous macOS, lancez <b>brew install tesseract tesseract-lang</b>. Voir %1."
 
-msgid "On Linux, install the <b>tesseract</b> package and a language package for each language, such as <b>tesseract-ocr-fra</b> or <b>tesseract-data-fra</b>."
-msgstr "Sous Linux, installez le paquet <b>tesseract</b> et un paquet de langue pour chaque langue, comme <b>tesseract-ocr-fra</b> ou <b>tesseract-data-fra</b>."
+msgid "On Linux, install the <b>tesseract</b> package and a language package for each language, such as <b>tesseract-ocr-fra</b> or <b>tesseract-data-fra</b>. See %1."
+msgstr "Sous Linux, installez le paquet <b>tesseract</b> et un paquet de langue pour chaque langue, comme <b>tesseract-ocr-fra</b> ou <b>tesseract-data-fra</b>. Voir %1."
 
 msgid "Tesseract was not found. Install it, or choose it above."
 msgstr "Tesseract est introuvable. Installez-le, ou choisissez-le ci-dessus."
@@ -367,8 +367,8 @@ msgstr "Dans le plugin d’encodage, activez son option pour accepter les sous-t
 msgid "Working with other plugins"
 msgstr "Avec les autres plugins"
 
-msgid "An encoder plugin can send its videos here to have their picture subtitles read, and get the SRT files back to save beside its encodes. For that:"
-msgstr "Un plugin d’encodage peut envoyer ses vidéos ici pour faire lire leurs sous-titres en image, et récupérer les fichiers SRT pour les enregistrer à côté de ses encodages. Pour cela :"
+msgid "An encoder plugin can send its videos here to have their picture subtitles read, and get the SRT files back to save beside its encodes."
+msgstr "Un plugin d’encodage peut envoyer ses vidéos ici pour faire lire leurs sous-titres en image, et récupérer les fichiers SRT pour les enregistrer à côté de ses encodages."
 
 msgid "Accept videos other plugins send"
 msgstr "Accepter les vidéos envoyées par d’autres plugins"
@@ -493,8 +493,8 @@ msgstr "Mettez MediaFlo à jour en 1.14.7 ou ultérieure pour lire des sous-titr
 msgid "Looking for subtitles…"
 msgstr "Recherche des sous-titres…"
 
-msgid "Add MKV or MP4 files, .m2ts clips, or a Blu-ray folder, or drop them here."
-msgstr "Ajoutez des fichiers MKV ou MP4, des clips .m2ts ou un dossier Blu-ray, ou déposez-les ici."
+msgid "Add videos or a Blu-ray folder, or drop them here."
+msgstr "Ajoutez des vidéos ou un dossier Blu-ray, ou déposez-les ici."
 
 msgid "Drop to add"
 msgstr "Déposer pour ajouter"
@@ -550,11 +550,11 @@ msgstr "Ouvrir le dossier des derniers sous-titres écrits"
 msgid "Open %1"
 msgstr "Ouvrir %1"
 
-msgid "Review and fix…"
-msgstr "Vérifier et corriger…"
+msgid "Clean up subtitles…"
+msgstr "Nettoyer les sous-titres…"
 
-msgid "Open the written subtitles in Clean up subtitles"
-msgstr "Ouvrir les sous-titres écrits dans Nettoyer les sous-titres"
+msgid "Open the written subtitles in MediaFlo's Clean up subtitles window"
+msgstr "Ouvrir les sous-titres écrits dans la fenêtre Nettoyer les sous-titres de MediaFlo"
 
 msgid "Stop"
 msgstr "Arrêter"
@@ -570,3 +570,28 @@ msgstr "SRT à côté de chaque vidéo"
 
 msgid "Subtitles"
 msgstr "Sous-titres"
+
+msgid "%1 of %2 tracks read"
+msgstr "%1 pistes lues sur %2"
+
+msgid "%1%"
+msgstr "%1 %"
+
+
+
+msgid "How Subtext prepares each picture and how many it reads at once. The defaults suit most discs."
+msgstr "La préparation de chaque image par Subtext et le nombre d’images lues à la fois. Les valeurs par défaut conviennent à la plupart des disques."
+
+msgid "MediaFlo's Clean up subtitles opens with the new files, to check and fix them."
+msgstr "Nettoyer les sous-titres de MediaFlo s’ouvre avec les nouveaux fichiers, pour les vérifier et les corriger."
+
+msgid "Off, Subtext leaves an SRT file that is already there and skips that track."
+msgstr "Désactivé, Subtext laisse un fichier SRT déjà présent et passe cette piste."
+
+msgid "Read the chosen subtitle tracks (Ctrl+Enter)"
+msgstr "Lire les pistes de sous-titres choisies (Ctrl+Entrée)"
+
+msgid "%n files written"
+msgid_plural "%n files written"
+msgstr[0] "%n fichier écrit"
+msgstr[1] "%n fichiers écrits"
