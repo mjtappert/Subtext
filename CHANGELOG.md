@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.9
+
+- **RC and REMOTE in the header.** The badge beside the name now says RC, for release candidate, where it said BETA, and a REMOTE badge shows that it works with MediaFlo Remote, on your other computers and in the phone app.
+
 ## 0.4.8
 
 - The plugin's name in its window is bold and the same size as in TME, as MediaFlo shows its own title.
