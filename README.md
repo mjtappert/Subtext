@@ -41,7 +41,7 @@ uses the FFmpeg that MediaFlo uses.
    each card lists the tracks being read and how they went.
 
 Each track becomes an SRT named like its video, the way MediaFlo names subtitles: `Movie.en.srt`, `Movie.en.cc.srt`
-for CC or SDH tracks, or `Movie.en.forced.srt`. In **Settings → Saving**, each tag can **Follow MediaFlo** (the default), be added only when the track is marked, or
+for CC or SDH tracks, or `Movie.en.forced.srt`. In Subtext's **Saving** settings, each tag can **Follow MediaFlo** (the default), be added only when the track is marked, or
 not be added. Following MediaFlo, a track counts as CC/SDH or forced when its title says so, such as "English SDH", or,
 when it doesn't, when MediaFlo finds it from the text that was read, just as it does for subtitles it renames. A Blu-ray backup's
 subtitles are named after its folder, such as `Harbor Lights (2019).en.srt`, or `Harbor Lights (2019) - 00800.en.srt`
@@ -49,9 +49,9 @@ when the disc has several main clips. When the plugin that made the backup named
 `mediaflo-names.json` file beside `BDMV`, each clip's subtitles take that name instead, such as `Harbor Lights - S01E05.en.srt`.
 
 Click **Open folder** to see the subtitles in your file manager. With **Beside each video**, it opens the folder of the last ones written.
-**Clear** empties the list without touching any files.
+**Clear list** empties the list without touching any files.
 
-Click **Review and fix…** to open the subtitles in MediaFlo's **Clean up subtitles** window, with OCR fixes, spelling,
+Click **Clean up subtitles…** to open the subtitles in MediaFlo's **Clean up subtitles** window, with OCR fixes, spelling,
 spacing, and line-break fixes already ticked. Turn on **Open Clean up subtitles when reading finishes** to do this
 every time. With MediaFlo 1.14.9 or later, the window also shows the picture each subtitle was read from, so you can
 check the text against it and correct it by hand: **On screen** shows it as it appeared over the video, and **As read**
@@ -63,7 +63,7 @@ shows the cleaned-up picture Tesseract read. **Correct** shows it too.
 
 A plugin can send Subtext its videos and ask for the subtitles back, such as an encoder that wants SRT files beside its
 encodes. Subtext reads the tracks it chose, saves the SRTs as usual, and sends them back to it. Fixes you make later in
-**Review and fix…** are sent back too, so the plugin's copies stay up to date. If the plugin has stopped accepting
+**Clean up subtitles…** are sent back too, so the plugin's copies stay up to date. If the plugin has stopped accepting
 subtitles, Subtext says so and keeps its own copies. Needs MediaFlo 1.16.0 or later.
 
 Subtext answers every video a plugin sends this way, so the plugin never keeps waiting: when a video can't be read,
@@ -71,7 +71,7 @@ for example because Tesseract is missing or the video has no picture subtitles, 
 why, and when **Read them right away** is off, it says the video is waiting for you to start it in Subtext. Answers
 without subtitle files need MediaFlo 1.16.1 or later.
 
-**Working with other plugins** in Subtext's settings lists what the handoff needs and ticks off each part once it's
+The **Working with other plugins** card in Subtext's settings lists what the handoff needs and ticks off each part once it's
 set: plugins allowed to send each other files in MediaFlo, **Accept videos other plugins send**, and, optionally,
 **Read them right away**. It also reminds you to turn on the encoder plugin's own setting for accepting subtitles,
 so they go back to it.
@@ -79,7 +79,7 @@ so they go back to it.
 ![Working with other plugins in Subtext's settings, with plugins allowed and Accept videos other plugins send ticked off](docs/screenshots/settings-handoff-light.png)
 
 The pictures are kept in Subtext's folder in MediaFlo's data only while they are useful: they're deleted when their
-video leaves the list, by **Clear** or its remove button, and any left over are deleted the next time Subtext opens
+video leaves the list, by **Clear list** or its remove button, and any left over are deleted the next time Subtext opens
 after a day.
 
 ### From another computer
@@ -90,6 +90,8 @@ fallback language, where subtitles are saved, their CC and forced tags, and whet
 **Read subtitles**, remove videos, or clear the list. Older MediaFlo versions are unaffected.
 
 ## Settings
+
+Open Subtext's settings with the gear button, and use **Back to the videos** or Escape to return. Ctrl+Enter starts reading.
 
 ![Subtext's settings](docs/screenshots/settings-light.png)
 
@@ -104,14 +106,14 @@ fallback language, where subtitles are saved, their CC and forced tags, and whet
   disc rips, are added to Subtext's queue. MediaFlo keeps plugins from sending each other files until you allow it; turning this on asks first. Needs MediaFlo 1.15.0 or later.
 - **Read them right away:** off by default, and available while Subtext accepts videos. When it's on, Subtext reads
   the videos another plugin sends in the background, just the tracks that plugin chose, without opening anything.
-  When reading finishes, it says the subtitles are **ready to review**, and **Review and fix…** becomes the main button.
+  When reading finishes, it says the subtitles are **ready to review**, and **Clean up subtitles…** becomes the main button.
 - **Save subtitles to:** a folder, by default `Videos/Subtext` (`Movies/Subtext` on macOS), or beside each video.
   Beside a Blu-ray backup means in its folder, beside `BDMV`, never inside the disc's own folders.
 - **Open as an app:** adds Subtext to your app launcher.
 
 ### Advanced
 
-Under **Advanced** in the Reading card, with a count of settings changed from the defaults:
+Under **Advanced** (click **Show advanced settings**), with a count of settings changed from the defaults:
 
 ![Subtext's Advanced reading settings](docs/screenshots/settings-advanced-light.png)
 
