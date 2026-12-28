@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.8
+
+- The plugin's name in its window is bold and the same size as in TME, as MediaFlo shows its own title.
+
 ## 0.4.7
 
 - **Settings.** A **Back to the videos** button and the Escape key close Settings. The settings are now separate cards (Reading, Advanced, Saving, Working with other plugins), each with a short description and notes under the switches that need one, and they stop growing wider than 820 pixels.
