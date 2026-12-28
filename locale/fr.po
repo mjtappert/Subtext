@@ -595,3 +595,18 @@ msgid "%n files written"
 msgid_plural "%n files written"
 msgstr[0] "%n fichier écrit"
 msgstr[1] "%n fichiers écrits"
+
+msgid "RC"
+msgstr "RC"
+
+msgid "REMOTE"
+msgstr "REMOTE"
+
+msgid "Subtext is a release candidate. Check what it reads before relying on it."
+msgstr "Subtext est une version candidate. Vérifiez ce qu’il lit avant de vous y fier."
+
+msgid "Works with MediaFlo Remote"
+msgstr "Fonctionne avec MediaFlo Remote"
+
+msgid "Works with MediaFlo Remote: see and control %1 from your other computers and the MediaFlo Remote phone app. Turn it on in MediaFlo's Settings → Remote access."
+msgstr "Fonctionne avec MediaFlo Remote : voyez et contrôlez %1 depuis vos autres ordinateurs et l’application MediaFlo Remote. Activez-le dans Paramètres → Accès à distance de MediaFlo."

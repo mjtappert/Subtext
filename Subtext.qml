@@ -916,15 +916,42 @@ Rectangle {
                         Text {
                             id: betaText
                             anchors.centerIn: parent
-                            text: qsTr("BETA")
+                            text: qsTr("RC")
                             color: theme.orange
                             font.pixelSize: 9
                             font.weight: Font.Bold
                             font.letterSpacing: 0.6
                         }
                         ToolTip.visible: betaMouse.containsMouse
-                        ToolTip.text: qsTr("Subtext is new. Check what it reads before relying on it.")
+                        ToolTip.text: qsTr("Subtext is a release candidate. Check what it reads before relying on it.")
                         MouseArea { id: betaMouse; anchors.fill: parent; hoverEnabled: true }
+                    }
+                    // Works with MediaFlo Remote, on the user's other computers and in the phone app.
+                    Rectangle {
+                        id: remoteBadge
+                        objectName: "remoteBadge"
+                        visible: typeof root.host?.setRemote === "function"
+                        implicitWidth: remoteText.implicitWidth + 12
+                        implicitHeight: 16
+                        width: implicitWidth
+                        height: implicitHeight
+                        radius: 4 * theme.corner
+                        color: Qt.rgba(theme.remote.r, theme.remote.g, theme.remote.b, 0.16)
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: qsTr("Works with MediaFlo Remote")
+                        Text {
+                            id: remoteText
+                            anchors.centerIn: parent
+                            text: qsTr("REMOTE")
+                            color: theme.remote
+                            font.pixelSize: 9
+                            font.weight: Font.Bold
+                            font.letterSpacing: 0.6
+                        }
+                        ToolTip.visible: remoteMouse.containsMouse
+                        ToolTip.delay: 300
+                        ToolTip.text: qsTr("Works with MediaFlo Remote: see and control %1 from your other computers and the MediaFlo Remote phone app. Turn it on in MediaFlo's Settings → Remote access.").arg("Subtext")
+                        MouseArea { id: remoteMouse; anchors.fill: parent; hoverEnabled: true }
                     }
                 }
                 Text {

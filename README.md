@@ -2,8 +2,8 @@
 
 **Picture subtitles, read as text.**
 
-> **Beta.** Subtext is early in development. Check the subtitles it writes before you rely on them.
-> MediaFlo shows an orange **BETA** badge beside it in Settings and in Subtext's window.
+> **Release candidate.** Subtext is nearly done and being checked before it's called stable. Check the subtitles it writes before you rely on them.
+> Its window shows an orange **RC** badge (MediaFlo's plugin list still says **BETA** for now), and a **REMOTE** badge: it works with MediaFlo Remote.
 
 ![Subtext after reading three tracks](docs/screenshots/done-light.png)
 
