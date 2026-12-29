@@ -19,18 +19,57 @@ detection, and naming.
 
 1. In MediaFlo, open **Settings → Plugins → Install a plugin** and enter `mjtappert/Subtext`, or install the `.zip`
    from the latest [release](https://github.com/mjtappert/Subtext/releases).
-2. Install an OCR engine: **Tesseract OCR** (the default), or Subtitle Edit's **nOCR** (see [Reading with nOCR](#reading-with-nocr)).
-   For Tesseract, install it and the language data for the languages you read. The
-   [Tesseract install guide](https://tesseract-ocr.github.io/tessdoc/Installation.html) covers every system, and
-   Subtext's settings link to it (on Windows, to the installer page):
-   - **Linux:** the `tesseract` (or `tesseract-ocr`) package, plus a language package for each language, such as
-     `tesseract-ocr-fra` (Debian, Ubuntu) or `tesseract-data-fra` (Arch).
-   - **macOS:** `brew install tesseract tesseract-lang`.
-   - **Windows:** the installer from the [Tesseract for Windows](https://github.com/stweil/tesseract/wiki) page. Tick
-     the languages you need while installing.
+2. Install an OCR engine: **Tesseract OCR** (the default, below), or Subtitle Edit's **nOCR** (see [Reading with nOCR](#reading-with-nocr)).
 
-Subtext finds Tesseract on your PATH or in its usual install folders, or you can choose it in Subtext's settings. It
-uses the FFmpeg that MediaFlo uses.
+Subtext uses the FFmpeg that MediaFlo uses.
+
+### Reading with Tesseract
+
+Tesseract needs two things: the program, and language data for each language you read. Subtext's settings show the
+exact steps for your computer and a **Languages…** list that installs the language data in one click, on every system.
+Tesseract is free software (Apache License 2.0). It is installed separately and is not included with Subtext.
+
+**The program**
+
+- **Windows, one click.** Click **Download and install Tesseract**. Subtext gets the installer from
+  [UB Mannheim](https://github.com/UB-Mannheim/tesseract/releases), who build Tesseract for Windows (about 50 MB), checks its
+  size (and its digital signature, where it has one), and installs it for you in
+  `%LocalAppData%\Programs\Tesseract-OCR`. Windows may ask for permission: click Yes. **Check for update** compares the
+  installed version with the newest one and shows **Update Tesseract**.
+- **macOS, one click with Homebrew.** Click **Install with Homebrew**. Subtext runs `brew install tesseract` in the
+  background and shows what it prints; **Stop** cancels. **Update with Homebrew** runs `brew upgrade tesseract`. Without
+  Homebrew, Subtext shows the steps: open Terminal, paste Homebrew's install command from [brew.sh](https://brew.sh) (the
+  **Copy** button copies it), then click **Check again**.
+- **Linux, one command.** Subtext can't install programs for you here, so it shows the exact command for your
+  distribution, with a **Copy** button. Open a terminal, paste it, press Enter, type your password, then click
+  **Check again**:
+
+  | Distribution | Command |
+  | --- | --- |
+  | Arch, Manjaro, EndeavourOS, CachyOS | `sudo pacman -S tesseract tesseract-data-eng` |
+  | Debian, Ubuntu, Linux Mint, Pop!_OS | `sudo apt install tesseract-ocr` |
+  | Fedora, RHEL, Rocky, AlmaLinux | `sudo dnf install tesseract` |
+  | openSUSE | `sudo zypper install tesseract-ocr` |
+  | Alpine | `sudo apk add tesseract-ocr` |
+
+  Distributions based on one of these are found by their `ID_LIKE`. For any other system, Subtext links to the
+  [Tesseract install guide](https://tesseract-ocr.github.io/tessdoc/Installation.html).
+
+**The languages.** Open **Languages…** in the settings. Subtext lists Tesseract's languages with their names and sizes,
+and ticks the ones it thinks you need: MediaFlo's default subtitle language, Subtext's fallback language, and `osd`
+(which tells Tesseract which way a picture is turned). Choose **Fast (smaller, default)** or **Best (more accurate,
+larger)**, then click **Install selected**. Subtext downloads each file from
+[tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) or
+[tessdata_best](https://github.com/tesseract-ocr/tessdata_best), checks its size and git SHA, and only then puts
+it in its own folder (`tesseract/tessdata` in Subtext's data folder). Installed languages are listed with **Remove**, and
+**Check for update** compares them with GitHub's. Languages from your system's packages keep working; when a language
+is in Subtext's folder, Subtext reads it from there. Tesseract 4 or later is needed (Subtext says so when it finds an
+older one).
+
+**Already downloaded?** Click **Install from downloaded files…** and choose the installer (`.exe`, Windows) or
+`.traineddata` files. If they are in your Downloads folder, Subtext offers to install them with one click.
+
+Subtext finds Tesseract on your PATH or in its usual install folders, or you can choose it in the settings.
 
 ### Reading with nOCR
 
@@ -151,7 +190,7 @@ Open Subtext's settings with the gear button, and use **Back to the videos** or 
 ![Subtext's settings](docs/screenshots/settings-light.png)
 
 - **OCR engine:** **Tesseract** (the default) or **nOCR (Subtitle Edit)**. The settings below follow the choice.
-- **Tesseract:** the Tesseract program, if Subtext doesn't find it, and the languages it has.
+- **Tesseract:** the install button and steps for your system, **Languages…**, and the Tesseract program, if Subtext doesn't find it.
 - **Subtitle Edit's seconv** and **nOCR database** (with nOCR): the program and the `.nocr` file, if Subtext doesn't
   find them, or if you want another database.
 - **When a track's language isn't installed or is unknown:** the language Tesseract reads those tracks with.
@@ -200,7 +239,10 @@ Under **Advanced** (click **Show advanced settings**), with a count of settings 
 
 Text is read with [Tesseract OCR](https://github.com/tesseract-ocr/tesseract), free software under the Apache License
 2.0, or with nOCR in [Subtitle Edit](https://github.com/SubtitleEdit/subtitleedit), free software under the MIT License (Subtitle Edit 5 and later).
-Neither is included with Subtext; they are installed separately.
+Neither is included with Subtext; each is installed separately. Tesseract's language data come from
+[tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) and
+[tessdata_best](https://github.com/tesseract-ocr/tessdata_best) (Apache License 2.0). On Windows, Tesseract's installer
+is built by [UB Mannheim](https://github.com/UB-Mannheim/tesseract).
 
 ## License
 

@@ -163,6 +163,43 @@ class InstallError(Exception):
     """Why an install failed, in words for the person using Subtext."""
 
 
+def site_name(url):
+    """The name of the site a URL is on, for messages: GitHub, or the address."""
+    host = re.sub(r"^\w+://", "", str(url)).split("/", 1)[0]
+    return "GitHub" if host.endswith(("github.com", "githubusercontent.com")) else host or t("the download site")
+
+
+def _same(text):
+    return text
+
+
+# MediaFlo 1.19.4 and later translate a worker's messages with host.tr(); actions point this at it, so what the install
+# says reaches the window in MediaFlo's language. Without it the messages stay English.
+translate = _same
+
+
+def use_host(host):
+    """Say messages in the language of `host`'s interface, where it can translate."""
+    global translate
+    found = getattr(host, "tr", None)
+    translate = found if callable(found) else _same
+
+
+def t(text, **values):
+    """`text` in the interface language, with its {names} filled in from `values`. Write the English with the names in it,
+    as locale/fr.po has it."""
+    try:
+        said = translate(text)
+    except Exception:  # a host that can't translate leaves the English
+        said = text
+    if not values:
+        return said
+    try:
+        return said.format(**values)
+    except (KeyError, IndexError, ValueError):
+        return text.format(**values)
+
+
 def seconv_download(platform=None, machine=None):
     """("Linux", "x64") and the like: the SeConv download for this system and processor. Raises InstallError for one
     Subtitle Edit has no SeConv for."""
@@ -171,7 +208,7 @@ def seconv_download(platform=None, machine=None):
     system = SYSTEMS.get("linux" if platform.startswith("linux") else platform)
     cpu = CPUS.get(str(machine).lower())
     if not system or not cpu:
-        raise InstallError(f"Subtitle Edit has no SeConv download for {platform} on a {machine or 'unknown'} processor.")
+        raise InstallError(t("Subtitle Edit has no SeConv download for {platform} on a {machine} processor.", platform=platform, machine=machine or t("unknown")))
     return system, cpu
 
 
@@ -205,7 +242,7 @@ def fetch(get, url, stream=False, api=False):
     try:
         response = get(url, stream, api)
     except OSError as error:  # requests' exceptions are OSErrors.
-        raise InstallError("Could not reach GitHub. Check the internet connection and try again.") from error
+        raise InstallError(t("Could not reach {site}. Check the internet connection and try again.", site=site_name(url))) from error
     code = response.status_code
     if code >= 400:
         headers, text = getattr(response, "headers", {}) or {}, ""
@@ -215,11 +252,11 @@ def fetch(get, url, stream=False, api=False):
             pass
         response.close()
         if code in (403, 429) and (str(headers.get("X-RateLimit-Remaining", "")) == "0" or "rate limit" in text.lower()):
-            raise InstallError("GitHub's limit on requests was reached. Wait a few minutes (up to an hour) and try again, "
-                               "or use Install from downloaded files.")
+            raise InstallError(t("GitHub's limit on requests was reached. Wait a few minutes (up to an hour) and try again, "
+                             "or use Install from downloaded files."))
         if code == 404:
-            raise InstallError(f"GitHub has no {url.rsplit('/', 1)[-1] or url}.")
-        raise InstallError(f"GitHub answered with error {code}. Try again later.")
+            raise InstallError(t("{site} has no {name}.", site=site_name(url), name=url.rsplit("/", 1)[-1] or url))
+        raise InstallError(t("{site} answered with error {code}. Try again later.", site=site_name(url), code=code))
     return response
 
 
@@ -228,7 +265,7 @@ def github_json(get, url):
     try:
         return response.json()
     except ValueError as error:
-        raise InstallError("GitHub's answer was not understood. Try again later.") from error
+        raise InstallError(t("GitHub's answer was not understood. Try again later.")) from error
     finally:
         response.close()
 
@@ -252,8 +289,8 @@ def find_seconv_release(get, platform=None, machine=None):
             asset = pick_asset(release, platform, machine)
             if asset:
                 return release, asset
-    raise InstallError(f"No Subtitle Edit release has {seconv_asset_name(platform, machine)}, the SeConv for this computer. "
-                       "Look on the Subtitle Edit releases page.")
+    raise InstallError(t("No Subtitle Edit release has {name}, the SeConv for this computer. Look on the Subtitle Edit releases page.",
+                     name=seconv_asset_name(platform, machine)))
 
 
 def list_databases(get):
@@ -383,7 +420,7 @@ def safe_name(name):
     return ".." not in text.split("/")
 
 
-def unpack(archive, folder, cancelled):
+def unpack(archive, folder, cancelled, what="SeConv"):
     """Unpack a .zip or .tar.gz into `folder`, refusing members that would land outside it."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -392,13 +429,13 @@ def unpack(archive, folder, cancelled):
             with zipfile.ZipFile(archive) as bundle:
                 infos = bundle.infolist()
                 if sum(info.file_size for info in infos) > UNPACKED_LIMIT:
-                    raise InstallError("That archive unpacks to far more than SeConv should, so it was not opened.")
+                    raise InstallError(t("That archive unpacks to far more than {what} should, so it was not opened.", what=what))
                 for info in infos:
                     if not safe_name(info.filename):
-                        raise InstallError(f"The archive holds an unsafe path ({info.filename}), so it was not opened.")
+                        raise InstallError(t("The archive holds an unsafe path ({name}), so it was not opened.", name=info.filename))
                     mode = info.external_attr >> 16
                     if stat.S_ISLNK(mode):
-                        raise InstallError(f"The archive holds a link ({info.filename}), so it was not opened.")
+                        raise InstallError(t("The archive holds a link ({name}), so it was not opened.", name=info.filename))
                 for info in infos:
                     if cancelled.is_set():
                         raise Cancelled()
@@ -410,25 +447,25 @@ def unpack(archive, folder, cancelled):
             with tarfile.open(archive) as bundle:
                 members = bundle.getmembers()
                 if sum(member.size for member in members) > UNPACKED_LIMIT:
-                    raise InstallError("That archive unpacks to far more than SeConv should, so it was not opened.")
+                    raise InstallError(t("That archive unpacks to far more than {what} should, so it was not opened.", what=what))
                 for member in members:
                     if not safe_name(member.name):
-                        raise InstallError(f"The archive holds an unsafe path ({member.name}), so it was not opened.")
+                        raise InstallError(t("The archive holds an unsafe path ({name}), so it was not opened.", name=member.name))
                     if member.issym() or member.islnk():
                         inside = str(Path(member.name).parent / member.linkname) if member.issym() else member.linkname
                         if not safe_name(member.linkname) or not safe_name(os.path.normpath(inside).replace("\\", "/")):
-                            raise InstallError(f"The archive holds a link out of its folder ({member.name}), so it was not opened.")
+                            raise InstallError(t("The archive holds a link out of its folder ({name}), so it was not opened.", name=member.name))
                     elif not (member.isfile() or member.isdir()):
-                        raise InstallError(f"The archive holds something that is not a file ({member.name}), so it was not opened.")
+                        raise InstallError(t("The archive holds something that is not a file ({name}), so it was not opened.", name=member.name))
                 options = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
                 for member in members:
                     if cancelled.is_set():
                         raise Cancelled()
                     bundle.extract(member, folder, **options)
         else:
-            raise InstallError(f"{Path(archive).name} is not a .zip or .tar.gz archive.")
+            raise InstallError(t("{name} is not a .zip or .tar.gz archive.", name=Path(archive).name))
     except (OSError, zipfile.BadZipFile, tarfile.TarError, EOFError) as error:
-        raise InstallError(f"Could not unpack {Path(archive).name}: {error}") from error
+        raise InstallError(t("Could not unpack {name}: {error}", name=Path(archive).name, error=error)) from error
 
 
 def find_seconv(folder):
@@ -454,11 +491,11 @@ def check_seconv(program_path):
     prepare_program(program_path)
     version = seconv_version(str(program_path))
     if not version:
-        raise InstallError("The seconv that was installed does not run on this computer. It may be for another system "
-                           "or processor, or damaged. Nothing was changed.")
+        raise InstallError(t("The seconv that was installed does not run on this computer. It may be for another system "
+                     "or processor, or damaged. Nothing was changed."))
     if version_numbers(version) < (5,):
-        raise InstallError(f"That seconv is from Subtitle Edit {version}, which has no nOCR. Subtitle Edit 5 or later is needed. "
-                           "Nothing was changed.")
+        raise InstallError(t("That seconv is from Subtitle Edit {version}, which has no nOCR. Subtitle Edit 5 or later is needed. "
+                     "Nothing was changed.", version=version))
     return version
 
 
@@ -484,13 +521,13 @@ def stage_archive(archive, staging, cancelled):
     unpack(archive, unpacked, cancelled)
     found = find_seconv(unpacked)
     if not found:
-        raise InstallError(f"{Path(archive).name} has no seconv in it. SeConv comes as SeConv-<system>-<processor>.zip or .tar.gz.")
+        raise InstallError(t("{name} has no seconv in it. SeConv comes as SeConv-<system>-<processor>.zip or .tar.gz.", name=Path(archive).name))
     target = Path(staging) / "seconv"
     shutil.move(str(found.parent), str(target))
     return target
 
 
-def swap_folder(new, final):
+def swap_folder(new, final, what="seconv"):
     """Put `new` where `final` is, keeping what was there until the new one is in place."""
     final = Path(final)
     old = final.with_name(final.name + ".old")
@@ -499,13 +536,13 @@ def swap_folder(new, final):
         try:
             final.rename(old)
         except OSError as error:
-            raise InstallError(f"Could not replace the installed seconv ({error}). Is it running? Nothing was changed.") from error
+            raise InstallError(t("Could not replace the installed {what} ({error}). Is it running? Nothing was changed.", what=what, error=error)) from error
     try:
         Path(new).rename(final)
     except OSError as error:
         if old.exists():
             old.rename(final)
-        raise InstallError(f"Could not put the new seconv in place ({error}). The old one was kept.") from error
+        raise InstallError(t("Could not put the new {what} in place ({error}). The old one was kept.", what=what, error=error)) from error
     shutil.rmtree(old, ignore_errors=True)
 
 
@@ -527,15 +564,15 @@ def finish_install(data, staging, program_folder, databases, release, report, ca
     root = nocr_root(data)
     version = ""
     if program_folder:
-        report("Checking that seconv runs", 0.92)
+        report(t("Checking that seconv runs"), 0.92)
         found = find_seconv(program_folder)
         version = check_seconv(found)
     if cancelled.is_set():
         raise Cancelled()
-    report("Installing", 0.97)
+    report(t("Installing"), 0.97)
     for name, staged in databases:
         if not Path(staged).is_file() or Path(staged).stat().st_size == 0:
-            raise InstallError(f"{name} is empty. Nothing was changed.")
+            raise InstallError(t("{name} is empty. Nothing was changed.", name=name))
     if program_folder:
         swap_folder(program_folder, root / "seconv")
     for name, staged in databases:
@@ -550,13 +587,13 @@ def finish_install(data, staging, program_folder, databases, release, report, ca
     temporary = root / "installed.json.new"
     temporary.write_text(json.dumps(record), encoding="utf-8")
     os.replace(temporary, root / "installed.json")
-    report("Installed", 1)
+    report(t("Installed"), 1)
     return {"seconv": bool(program_folder), "seconvVersion": version, "release": release or "",
             "databases": [name for name, _ in databases], "program": installed_seconv(data)}
 
 
-def new_staging(data):
-    root = nocr_root(data)
+def new_staging(data, root=None):
+    root = Path(root) if root else nocr_root(data)
     root.mkdir(parents=True, exist_ok=True)
     clear_staging(root)
     return Path(tempfile.mkdtemp(prefix=STAGING, dir=root))
@@ -580,17 +617,17 @@ def download_file(get, url, target, size, checks, cancelled, progress):
                     digest.update(chunk)
                 progress(written, total)
     except OSError as error:
-        raise InstallError("The download stopped before it was finished. Check the internet connection and try again.") from error
+        raise InstallError(t("The download stopped before it was finished. Check the internet connection and try again.")) from error
     finally:
         response.close()
     name = url.rsplit("/", 1)[-1]
     if size and written != size:
-        raise InstallError(f"The download of {name} is incomplete or damaged ({written} of {size} bytes). Nothing was changed.")
+        raise InstallError(t("The download of {name} is incomplete or damaged ({written} of {size} bytes). Nothing was changed.", name=name, written=written, size=size))
     if not written:
-        raise InstallError(f"The download of {name} was empty. Nothing was changed.")
+        raise InstallError(t("The download of {name} was empty. Nothing was changed.", name=name))
     for algorithm, wanted in checks.items():
         if hashes[algorithm].hexdigest().lower() != str(wanted).lower():
-            raise InstallError(f"The download of {name} failed its checksum, so it was not installed. Try again.")
+            raise InstallError(t("The download of {name} failed its checksum, so it was not installed. Try again.", name=name))
 
 
 def megabytes(count):
@@ -606,7 +643,7 @@ def install_online(data, seconv, database, cancelled, report, get=None, platform
     staging, program_folder, databases, release = new_staging(data), None, [], ""
     try:
         if seconv:
-            report("Looking for the latest SeConv", 0.02)
+            report(t("Looking for the latest SeConv"), 0.02)
             found, asset = find_seconv_release(get, platform, machine)
             release = str(found.get("tag_name") or found.get("name") or "")
             name, size = asset["name"], int(asset.get("size") or 0)
@@ -616,18 +653,18 @@ def install_online(data, seconv, database, cancelled, report, get=None, platform
             weight = 0.75 if database else 0.85
 
             def progress(done, total):
-                report(f"Downloading {name} · {megabytes(done)} of {megabytes(total or size)} MB",
+                report(t("Downloading {name} · {done} of {total} MB", name=name, done=megabytes(done), total=megabytes(total or size)),
                        0.05 + weight * (done / (total or size or done or 1)))
 
             download_file(get, asset["browser_download_url"], archive, size, checks, cancelled, progress)
-            report("Unpacking SeConv", 0.05 + weight + 0.02)
+            report(t("Unpacking SeConv"), 0.05 + weight + 0.02)
             program_folder = stage_archive(archive, staging, cancelled)
             archive.unlink()
         if database:
             file = f"{database}.nocr" if not database.endswith(".nocr") else database
             if not DATABASE_NAME.match(file):
-                raise InstallError(f"{file} is not the name of an nOCR database.")
-            report(f"Downloading {file}", 0.83)
+                raise InstallError(t("{name} is not the name of an nOCR database.", name=file))
+            report(t("Downloading {name}", name=file), 0.83)
             size, checks = 0, {}
             try:
                 entry = next((entry for entry in list_databases(get) if entry["file"] == file), None)
@@ -639,7 +676,7 @@ def install_online(data, seconv, database, cancelled, report, get=None, platform
             staged = staging / file
             download_file(get, OCR_RAW + file, staged, size, checks, cancelled, lambda done, total: None)
             if staged.read_bytes()[:64].lstrip().lower().startswith((b"<!doctype", b"<html")):
-                raise InstallError(f"What GitHub sent for {file} is a web page, not a database. Nothing was changed.")
+                raise InstallError(t("What GitHub sent for {name} is a web page, not a database. Nothing was changed.", name=file))
             databases.append((file, staged))
         return finish_install(data, staging, program_folder, databases, release, report, cancelled)
     finally:
@@ -653,10 +690,10 @@ def install_files(data, paths, cancelled, report, platform=None, machine=None, c
     data = Path(data)
     paths = [Path(path).expanduser() for path in paths]
     if not paths:
-        raise InstallError("No file was chosen.")
+        raise InstallError(t("No file was chosen."))
     for path in paths:
         if not path.is_file():
-            raise InstallError(f"{path} was not found.")
+            raise InstallError(t("{name} was not found.", name=path))
     if companions:
         beside = paths[0].parent
         try:
@@ -672,20 +709,20 @@ def install_files(data, paths, cancelled, report, platform=None, machine=None, c
     try:
         for number, path in enumerate(paths):
             kind = classify_file(path)
-            report(f"Reading {path.name}", 0.1 + 0.6 * number / len(paths))
+            report(t("Reading {name}", name=path.name), 0.1 + 0.6 * number / len(paths))
             if kind == "database":
                 if path.stat().st_size == 0:
-                    raise InstallError(f"{path.name} is empty.")
+                    raise InstallError(t("{name} is empty.", name=path.name))
                 staged = staging / path.name
                 shutil.copy2(path, staged)
                 databases.append((path.name, staged))
             elif program_folder:
-                raise InstallError("Choose one SeConv file at a time. A second one was left alone.")
+                raise InstallError(t("Choose one SeConv file at a time. A second one was left alone."))
             elif kind == "archive":
                 found = SECONV_ASSET.match(re.sub(r"[ _-]?\(\d+\)(?=\.)", "", path.name))
                 mine = seconv_download(platform, machine)
                 if found and (found.group(1).lower(), found.group(2).lower()) != (mine[0].lower(), mine[1].lower()):
-                    raise InstallError(f"{path.name} is SeConv for another system. This computer needs {seconv_asset_name(platform, machine)}.")
+                    raise InstallError(t("{name} is SeConv for another system. This computer needs {needed}.", name=path.name, needed=seconv_asset_name(platform, machine)))
                 program_folder = stage_archive(path, staging, cancelled)
             else:
                 program_folder = stage_program(path, staging)
@@ -706,8 +743,8 @@ def classify_file(path):
         pass
     if path.stem.lower() == "seconv" or path.name.lower() == "seconv":
         return "seconv"
-    raise InstallError(f"Subtext can't tell what {path.name} is. Choose the SeConv .zip or .tar.gz, the seconv program, "
-                       "or a .nocr file.")
+    raise InstallError(t("Subtext can't tell what {name} is. Choose the SeConv .zip or .tar.gz, the seconv program, or a .nocr file.",
+                 name=path.name))
 
 
 def check_for_update(data, get=None, platform=None, machine=None):
@@ -719,39 +756,705 @@ def check_for_update(data, get=None, platform=None, machine=None):
             "newer": bool(version_numbers(latest)) and version_numbers(latest) > version_numbers(installed)}
 
 
+# Tesseract: its language data in Subtext's own folder, and the program itself for each system.
+
+TESSDATA_REPOS = {"fast": "tesseract-ocr/tessdata_fast", "best": "tesseract-ocr/tessdata_best"}
+LANGUAGE_FILE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*\.traineddata$")
+LANGUAGE_CODE = re.compile(r"^(?:script/)?[A-Za-z][A-Za-z0-9_]*$")
+UB_GITHUB = "https://api.github.com/repos/UB-Mannheim/tesseract"
+UB_SITE = "https://digi.bib.uni-mannheim.de/tesseract/"
+UB_ASSET = re.compile(r"^tesseract-ocr-w64-setup-v?(\d+(?:\.\d+)+)\.exe$", re.IGNORECASE)
+INSTALLER_FILE = re.compile(r"^tesseract-ocr-w64-setup-v?(\d+(?:\.\d+)+)(?:[ _-]?\(\d+\))?\.exe$", re.IGNORECASE)
+TESSERACT_GUIDE = "https://tesseract-ocr.github.io/tessdoc/Installation.html"
+INSTALLER_LIMIT = 15 * 60  # Seconds the Windows installer is given.
+
+# Tesseract's language codes, in English; the window shows them translated, with the code beside.
+LANGUAGE_NAMES = {
+    "afr": "Afrikaans", "amh": "Amharic", "ara": "Arabic", "asm": "Assamese", "aze": "Azerbaijani",
+    "aze_cyrl": "Azerbaijani (Cyrillic)", "bel": "Belarusian", "ben": "Bengali", "bod": "Tibetan", "bos": "Bosnian",
+    "bre": "Breton", "bul": "Bulgarian", "cat": "Catalan", "ceb": "Cebuano", "ces": "Czech",
+    "chi_sim": "Chinese (Simplified)", "chi_sim_vert": "Chinese (Simplified, vertical)",
+    "chi_tra": "Chinese (Traditional)", "chi_tra_vert": "Chinese (Traditional, vertical)", "chr": "Cherokee",
+    "cos": "Corsican", "cym": "Welsh", "dan": "Danish", "deu": "German", "deu_latf": "German (Fraktur)",
+    "div": "Dhivehi", "dzo": "Dzongkha", "ell": "Greek", "eng": "English", "enm": "Middle English",
+    "epo": "Esperanto", "equ": "Math and equations", "est": "Estonian", "eus": "Basque", "fao": "Faroese",
+    "fas": "Persian", "fil": "Filipino", "fin": "Finnish", "fra": "French", "frm": "Middle French",
+    "fry": "Western Frisian", "gla": "Scottish Gaelic", "gle": "Irish", "glg": "Galician", "grc": "Ancient Greek",
+    "guj": "Gujarati", "hat": "Haitian Creole", "heb": "Hebrew", "hin": "Hindi", "hrv": "Croatian",
+    "hun": "Hungarian", "hye": "Armenian", "iku": "Inuktitut", "ind": "Indonesian", "isl": "Icelandic",
+    "ita": "Italian", "ita_old": "Italian (old)", "jav": "Javanese", "jpn": "Japanese",
+    "jpn_vert": "Japanese (vertical)", "kan": "Kannada", "kat": "Georgian", "kat_old": "Georgian (old)",
+    "kaz": "Kazakh", "khm": "Khmer", "kir": "Kyrgyz", "kmr": "Kurdish (Kurmanji)", "kor": "Korean",
+    "kor_vert": "Korean (vertical)", "lao": "Lao", "lat": "Latin", "lav": "Latvian", "lit": "Lithuanian",
+    "ltz": "Luxembourgish", "mal": "Malayalam", "mar": "Marathi", "mkd": "Macedonian", "mlt": "Maltese",
+    "mon": "Mongolian", "mri": "Maori", "msa": "Malay", "mya": "Burmese", "nep": "Nepali", "nld": "Dutch",
+    "nor": "Norwegian", "oci": "Occitan", "ori": "Odia", "osd": "Orientation and script detection", "pan": "Punjabi",
+    "pol": "Polish", "por": "Portuguese", "pus": "Pashto", "que": "Quechua", "ron": "Romanian", "rus": "Russian",
+    "san": "Sanskrit", "sin": "Sinhala", "slk": "Slovak", "slv": "Slovenian", "snd": "Sindhi", "spa": "Spanish",
+    "spa_old": "Spanish (old)", "sqi": "Albanian", "srp": "Serbian", "srp_latn": "Serbian (Latin)",
+    "sun": "Sundanese", "swa": "Swahili", "swe": "Swedish", "syr": "Syriac", "tam": "Tamil", "tat": "Tatar",
+    "tel": "Telugu", "tgk": "Tajik", "tha": "Thai", "tir": "Tigrinya", "ton": "Tongan", "tur": "Turkish",
+    "uig": "Uyghur", "ukr": "Ukrainian", "urd": "Urdu", "uzb": "Uzbek", "uzb_cyrl": "Uzbek (Cyrillic)",
+    "vie": "Vietnamese", "yid": "Yiddish", "yor": "Yoruba",
+}
+
+
+def language_name(code):
+    """A language's name for people, such as "French" for fra, a script's such as "Latin script" for script/Latin, else the code."""
+    if code.startswith("script/"):
+        return t("{name} script", name=code[7:].replace("_", " "))
+    name = LANGUAGE_NAMES.get(code)
+    return t(name) if name else code
+
+
+def tesseract_root(data):
+    return Path(data) / "tesseract"
+
+
+def tessdata_folder(data):
+    """Subtext's own tessdata folder, which Tesseract reads with --tessdata-dir."""
+    return tesseract_root(data) / "tessdata"
+
+
+def tess_record(data):
+    try:
+        record = json.loads((tesseract_root(data) / "installed.json").read_text(encoding="utf-8"))
+        return record if isinstance(record, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_tess_record(data, record):
+    root = tesseract_root(data)
+    root.mkdir(parents=True, exist_ok=True)
+    record["installedAt"] = int(time.time())
+    temporary = root / "installed.json.new"
+    temporary.write_text(json.dumps(record), encoding="utf-8")
+    os.replace(temporary, root / "installed.json")
+
+
+def language_path(data, code):
+    """Where language `code` ("fra", "script/Latin") is kept in Subtext's tessdata folder, or None for a code that isn't one."""
+    if not LANGUAGE_CODE.match(str(code)):
+        return None
+    return tessdata_folder(data) / f"{code}.traineddata"
+
+
+def tessdata_for(data, language):
+    """Subtext's tessdata folder when it has `language`, to pass as --tessdata-dir; else "" and Tesseract looks where it always does."""
+    path = language_path(data, language) if data and language else None
+    return str(tessdata_folder(data)) if path and path.is_file() else ""
+
+
+def blob_sha(path):
+    """The git blob SHA-1 of a file, which is the checksum GitHub lists for it."""
+    path = Path(path)
+    digest = hashlib.sha1(b"blob %d\0" % path.stat().st_size)
+    with open(path, "rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def tess_installed(data):
+    """[{"code", "name", "size", "quality"}]: the languages in Subtext's tessdata folder, languages before scripts."""
+    folder = tessdata_folder(data) if data else None
+    if not folder or not folder.is_dir():
+        return []
+    record = tess_record(data).get("languages") or {}
+    found = []
+    for path in sorted(folder.glob("*.traineddata")) + sorted((folder / "script").glob("*.traineddata")):
+        if path.is_file() and LANGUAGE_FILE.match(path.name):
+            code = ("script/" if path.parent.name == "script" else "") + path.name[:-12]
+            found.append({"code": code, "name": language_name(code), "size": path.stat().st_size,
+                          "quality": (record.get(code) or {}).get("quality", "")})
+    return sorted(found, key=lambda entry: (entry["code"].startswith("script/"), entry["name"].lower()))
+
+
+def tessdata_listing(get, quality):
+    """[{"code", "name", "path", "size", "sha", "script"}]: the languages of tessdata_fast or tessdata_best (`quality` "fast"
+    or "best") and its script/ folder, as GitHub lists them, languages first, each by name."""
+    repo = TESSDATA_REPOS.get(quality)
+    if not repo:
+        raise InstallError(t("{name} is not a choice. Choose Fast or Best.", name=quality))
+    found = []
+    for folder, prefix in (("", ""), ("/script", "script/")):
+        try:
+            listed = github_json(get, f"https://api.github.com/repos/{repo}/contents{folder}")
+        except InstallError:
+            if not folder:
+                raise
+            continue  # The scripts are a bonus: the languages are listed without them.
+        for entry in listed if isinstance(listed, list) else []:
+            if isinstance(entry, dict) and entry.get("type") == "file" and LANGUAGE_FILE.match(str(entry.get("name", ""))):
+                code = prefix + entry["name"][:-12]
+                found.append({"code": code, "name": language_name(code), "path": prefix + entry["name"], "size": int(entry.get("size") or 0),
+                              "sha": entry.get("sha", ""), "script": bool(prefix)})
+    if not found:
+        raise InstallError(t("GitHub's list of languages was empty. Try again later."))
+    return sorted(found, key=lambda entry: (entry["script"], entry["name"].lower()))
+
+
+def wanted_languages(default, fallback):
+    """The languages worth installing first: MediaFlo's default subtitle language, Subtext's fallback language ("mediaflo"
+    follows MediaFlo's), and osd, which tells Tesseract which way a picture is turned; English where neither is set."""
+    first = ocr_language(default)
+    if fallback in ("", "mediaflo", None):
+        second = first
+    else:
+        second = fallback if LANGUAGE_CODE.match(str(fallback)) else ocr_language(fallback)
+    found = []
+    for code in (first, second or "", "osd"):
+        if code and code not in found:
+            found.append(code)
+    return found if len(found) > 1 or "osd" not in found else ["eng", "osd"]
+
+
+def language_choices(get, quality, data, default="", fallback=""):
+    """What the language picker shows: the languages of the chosen set, which of them Subtext has, and which to tick first."""
+    listing = tessdata_listing(get or http_get, quality)
+    have = {entry["code"] for entry in tess_installed(data)}
+    codes = {entry["code"] for entry in listing}
+    for entry in listing:
+        entry["installed"] = entry["code"] in have
+    return {"quality": quality, "languages": listing,
+            "preselected": [code for code in wanted_languages(default, fallback) if code in codes and code not in have]}
+
+
+def install_languages(data, codes, quality, cancelled, report, get=None):
+    """Download language data into Subtext's tessdata folder, each file checked by size and git SHA before any is put in
+    place, so a bad download changes nothing. `report(text, fraction)` shows progress."""
+    get = get or http_get
+    codes = list(dict.fromkeys(str(code) for code in codes or []))
+    if not codes:
+        raise InstallError(t("Choose at least one language."))
+    for code in codes:
+        if not LANGUAGE_CODE.match(code):
+            raise InstallError(t("{name} is not the name of a language.", name=code))
+    report(t("Looking up the languages"), 0.02)
+    listing = {entry["code"]: entry for entry in tessdata_listing(get, quality)}
+    for code in codes:
+        if code not in listing:
+            raise InstallError(t("There is no language called {name} in the {quality} set.", name=code, quality=quality))
+    repo, root = TESSDATA_REPOS[quality], tesseract_root(data)
+    total = sum(listing[code]["size"] for code in codes) or 1
+    staging, staged, before = new_staging(data, root), [], 0
+    try:
+        for code in codes:
+            entry = listing[code]
+            target = staging / (code.replace("/", "__") + ".traineddata")
+
+            def progress(done, size, entry=entry, before=before):
+                report(t("Downloading {name} · {done} of {total} MB", name=entry["path"], done=megabytes(done), total=megabytes(size or entry["size"])),
+                       0.05 + 0.88 * (before + done) / total)
+
+            download_file(get, f"https://github.com/{repo}/raw/main/{entry['path']}", target, entry["size"],
+                          {"sha1": entry["sha"]} if entry["sha"] else {}, cancelled, progress)
+            if target.read_bytes()[:64].lstrip().lower().startswith((b"<!doctype", b"<html")):
+                raise InstallError(t("What GitHub sent for {name} is a web page, not language data. Nothing was changed.", name=entry["path"]))
+            staged.append((code, target, entry))
+            before += entry["size"]
+        if cancelled.is_set():
+            raise Cancelled()
+        report(t("Installing"), 0.96)
+        record = tess_record(data)
+        record.setdefault("languages", {})
+        for code, target, entry in staged:
+            final = language_path(data, code)
+            final.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(target, final)
+            record["languages"][code] = {"sha": entry["sha"], "size": entry["size"], "quality": quality}
+        record["quality"] = quality
+        save_tess_record(data, record)
+        report(t("Installed"), 1)
+        return {"languages": [code for code, _, _ in staged], "quality": quality}
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def remove_languages(data, codes):
+    """Delete language data from Subtext's tessdata folder. Languages from the system's packages are never touched."""
+    record, removed = tess_record(data), []
+    for code in codes or []:
+        path = language_path(data, code)
+        if path is None:
+            raise InstallError(t("{name} is not the name of a language.", name=code))
+        if path.is_file():
+            try:
+                path.unlink()
+            except OSError as error:
+                raise InstallError(t("Could not remove {name} ({error}).", name=code, error=error)) from error
+            removed.append(code)
+        (record.get("languages") or {}).pop(code, None)
+    if removed or record:
+        save_tess_record(data, record)
+    return {"removed": removed}
+
+
+def check_languages(data, get=None, quality="fast"):
+    """{"checked", "outdated": [codes], "unknown": [codes]}: Subtext's language files against GitHub's, by git SHA. A file
+    installed by hand is current when it matches either set."""
+    installed = tess_installed(data)
+    if not installed:
+        return {"checked": 0, "outdated": [], "unknown": []}
+    get, listings, outdated, unknown = get or http_get, {}, [], []
+    for entry in installed:
+        sets = [entry["quality"]] if entry["quality"] in TESSDATA_REPOS else list(TESSDATA_REPOS)
+        local = blob_sha(language_path(data, entry["code"]))
+        current, known = False, False
+        for each in sets:
+            if each not in listings:
+                listings[each] = {item["code"]: item for item in tessdata_listing(get, each)}
+            item = listings[each].get(entry["code"])
+            known = known or item is not None
+            current = current or bool(item and item["sha"] == local)
+        if not known:
+            unknown.append(entry["code"])
+        elif not current:
+            outdated.append(entry["code"])
+    return {"checked": len(installed), "outdated": outdated, "unknown": unknown}
+
+
+# The Tesseract program. Windows: UB Mannheim's installer. macOS: Homebrew. Linux: the distribution's package manager,
+# whose command Subtext shows.
+
+LINUX_FAMILIES = {
+    "arch": {"ids": {"arch", "manjaro", "endeavouros", "cachyos", "garuda", "arcolinux", "artix", "archarm", "archcraft"},
+             "command": "sudo pacman -S tesseract tesseract-data-eng", "language": "tesseract-data-{code}"},
+    "debian": {"ids": {"debian", "ubuntu", "linuxmint", "pop", "raspbian", "elementary", "zorin", "kali", "neon", "lmde", "devuan"},
+               "command": "sudo apt install tesseract-ocr", "language": "tesseract-ocr-{code}"},
+    "fedora": {"ids": {"fedora", "rhel", "centos", "rocky", "almalinux", "ol", "nobara", "amzn"},
+               "command": "sudo dnf install tesseract", "language": "tesseract-langpack-{code}"},
+    "suse": {"ids": {"suse", "sles", "sled"}, "command": "sudo zypper install tesseract-ocr", "language": ""},
+    "alpine": {"ids": {"alpine", "postmarketos"}, "command": "sudo apk add tesseract-ocr", "language": "tesseract-ocr-data-{code}"},
+}
+# Systems whose programs live apart from the system, where the usual package command may not apply.
+SEALED_IDS = {"bazzite", "bluefin", "aurora", "silverblue", "kinoite", "nixos", "steamos", "blendos"}
+SEALED_VARIANTS = {"silverblue", "kinoite", "sericea", "onyx", "coreos", "microos"}
+
+
+def read_os_release(path="/etc/os-release"):
+    found = {}
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return found
+    for line in text.splitlines():
+        key, _, value = line.partition("=")
+        if key and not key.startswith("#") and _:
+            found[key.strip()] = value.strip().strip('"').strip("'")
+    return found
+
+
+def linux_distribution(release=None):
+    """{"id", "name", "family", "command", "language"}: the Linux distribution from /etc/os-release (`release` is its text as
+    a dict), the family of package manager it uses by its ID or else its ID_LIKE, and the command that installs Tesseract.
+    Family "" (command "") is for a system Subtext doesn't know."""
+    release = read_os_release() if release is None else release
+    ident = str(release.get("ID", "")).lower()
+    likes = str(release.get("ID_LIKE", "")).lower().split()
+    name = release.get("PRETTY_NAME") or release.get("NAME") or ident
+    sealed = ident in SEALED_IDS or str(release.get("VARIANT_ID", "")).lower() in SEALED_VARIANTS
+    family = ""
+    for each in [ident] + likes:
+        for key, info in LINUX_FAMILIES.items():
+            if each in info["ids"] or (key == "suse" and each.startswith("opensuse")):
+                family = key
+                break
+        if family:
+            break
+    if sealed or not family:
+        return {"id": ident, "name": name, "family": "", "command": "", "language": "", "sealed": sealed}
+    info = LINUX_FAMILIES[family]
+    return {"id": ident, "name": name, "family": family, "command": info["command"], "language": info["language"], "sealed": False}
+
+
+def brew_program():
+    """Homebrew's brew, on PATH or where it installs itself, or ""."""
+    found = shutil.which("brew")
+    if found:
+        return found
+    for candidate in ("/opt/homebrew/bin/brew", "/usr/local/bin/brew"):
+        if Path(candidate).is_file():
+            return candidate
+    return ""
+
+
+def system_name(platform=None):
+    platform = platform or sys.platform
+    return "windows" if platform == "win32" else "macos" if platform == "darwin" else "linux"
+
+
+def windows_install_folder(env=None):
+    """Where Subtext installs Tesseract on Windows: %LocalAppData%\\Programs\\Tesseract-OCR, which needs no administrator."""
+    env = os.environ if env is None else env
+    base = env.get("LocalAppData") or str(Path.home() / "AppData" / "Local")
+    return str(Path(base) / "Programs" / "Tesseract-OCR")
+
+
+def installer_target(current, env=None):
+    """(folder, all_users): where the UB Mannheim installer should put Tesseract. A copy already installed by it is
+    updated where it is, for all users when it is under Program Files; otherwise the per-user folder."""
+    env = os.environ if env is None else env
+    if current:
+        folder = Path(current).parent
+        if folder.name.lower() == "tesseract-ocr":
+            shared = [env.get(name) for name in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432")]
+            inside = any(base and str(folder).lower().startswith(str(base).lower()) for base in shared)
+            return str(folder), inside
+    return windows_install_folder(env), False
+
+
+def installer_command(installer, folder, all_users=False):
+    """The command line that installs the UB Mannheim (NSIS) installer silently into `folder`, as one string. The folder
+    comes last and has no quotes: NSIS reads /D= to the end of the line, and quotes would end up in the path."""
+    return f'"{installer}" /S {"/AllUsers" if all_users else "/CurrentUser"} /D={folder}'
+
+
+def find_installer(get):
+    """[{"version", "name", "url", "size", "source"}]: the Windows installers to try, best first. The newest on UB Mannheim's
+    own site comes first where it is newer than GitHub's release, then GitHub's, which also says its size."""
+    candidates = []
+    try:
+        release = github_json(get, f"{UB_GITHUB}/releases/latest")
+        for asset in release.get("assets") or [] if isinstance(release, dict) else []:
+            found = UB_ASSET.match(str(asset.get("name", "")))
+            if found:
+                candidates.append({"version": found.group(1), "name": asset["name"], "url": asset["browser_download_url"],
+                                   "size": int(asset.get("size") or 0), "source": "GitHub"})
+    except InstallError as error:
+        github_error = error
+    else:
+        github_error = None
+    site = []
+    try:
+        response = fetch(get, UB_SITE)
+        try:
+            page = response.text
+        finally:
+            response.close()
+        for name in dict.fromkeys(re.findall(r'href="(tesseract-ocr-w64-setup-[^"]+\.exe)"', page)):
+            found = UB_ASSET.match(name)
+            if found:
+                site.append({"version": found.group(1), "name": name, "url": UB_SITE + name, "size": 0, "source": "Mannheim"})
+    except (InstallError, AttributeError):
+        pass
+    best_github = max(candidates, key=lambda entry: version_numbers(entry["version"]), default=None)
+    best_site = max(site, key=lambda entry: version_numbers(entry["version"]), default=None)
+    ordered = []
+    if best_site and (not best_github or version_numbers(best_site["version"]) > version_numbers(best_github["version"])):
+        ordered.append(best_site)
+    if best_github:
+        ordered.append(best_github)
+    if not ordered:
+        if github_error:
+            raise github_error
+        raise InstallError(t("Neither GitHub nor UB Mannheim has a Tesseract installer for Windows. Look on the Tesseract for Windows page."))
+    return ordered
+
+
+def authenticode_status(path, platform=None):
+    """The Authenticode status PowerShell gives a file ("Valid", "NotSigned", "HashMismatch", ...), or "" when it can't ask."""
+    if (platform or sys.platform) != "win32":
+        return ""
+    quoted = str(path).replace("'", "''")
+    try:
+        said = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                               f"(Get-AuthenticodeSignature -LiteralPath '{quoted}').Status"],
+                              capture_output=True, text=True, timeout=60, **HIDDEN).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return said.splitlines()[-1].strip() if said else ""
+
+
+def check_signature(path, platform=None):
+    """Refuse an installer whose signature is broken or not trusted. One that isn't signed at all (UB Mannheim's releases
+    were not signed up to 5.4.0) passes on its size and GitHub's HTTPS alone, as does one PowerShell can't check."""
+    status = authenticode_status(path, platform)
+    if status not in ("", "Valid", "NotSigned"):
+        raise InstallError(t("The Tesseract installer's digital signature is not valid ({status}), so it was not run. Nothing was changed.", status=status))
+    return status
+
+
+def run_installer(command, cancelled, report, platform=None):
+    """Run the installer's command line and wait for it. Stop works until it has started, not after: a half-run installer
+    would leave a broken Tesseract."""
+    if cancelled.is_set():
+        raise Cancelled()
+    report(t("Installing Tesseract. Windows may ask for permission."), None)
+    try:
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **HIDDEN)
+        code = process.wait(timeout=INSTALLER_LIMIT)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        raise InstallError(t("The Tesseract installer took too long and was stopped.")) from None
+    except OSError as error:
+        raise InstallError(t("The Tesseract installer could not start ({error}). If Windows asked for permission, say yes.", error=error)) from error
+    if code != 0:
+        raise InstallError(t("The Tesseract installer stopped with code {code}. If Windows asked for permission, click Install again and say yes.", code=code))
+
+
+def tesseract_version(program_path):
+    """Tesseract's version, such as "5.5.0" (UB Mannheim's builds say "5.4.0.20240606"), or ""."""
+    try:
+        said = subprocess.run([str(program_path), "--version"], capture_output=True, text=True, timeout=20, **HIDDEN)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    found = re.search(r"tesseract\s+v?(\d+(?:\.\d+)+)", said.stdout + said.stderr, re.IGNORECASE)
+    return found.group(1) if found else ""
+
+
+def install_windows(installer, folder, all_users, cancelled, report, platform=None):
+    """Check and run a UB Mannheim installer silently into `folder`, then check that tesseract.exe runs. Returns what was installed."""
+    report(t("Checking the installer"), 0.9)
+    status = check_signature(installer, platform)
+    run_installer(installer_command(installer, folder, all_users), cancelled, report, platform)
+    program_path = Path(folder) / "tesseract.exe"
+    version = tesseract_version(program_path) if program_path.is_file() else ""
+    if not version:
+        raise InstallError(t("The installer finished, but Tesseract does not run from {folder}. If Windows asked for permission and you said no, click Install again and say yes.", folder=folder))
+    report(t("Installed"), 1)
+    return {"program": str(program_path), "version": version, "signature": status}
+
+
+def install_tesseract_windows(data, current, cancelled, report, get=None, platform=None, env=None):
+    """Download the newest UB Mannheim installer, check its size, and install it. Where the newest one on UB Mannheim's own
+    site can't be downloaded, GitHub's release is tried."""
+    get = get or http_get
+    folder, all_users = installer_target(current, env)
+    report(t("Looking for the latest Tesseract"), 0.02)
+    tried = None
+    staging = new_staging(data, tesseract_root(data))
+    try:
+        for candidate in find_installer(get):
+            installer = staging / candidate["name"]
+
+            def progress(done, total, candidate=candidate):
+                report(t("Downloading {name} · {done} of {total} MB", name=candidate["name"], done=megabytes(done), total=megabytes(total or candidate["size"])),
+                       0.05 + 0.8 * (done / (total or candidate["size"] or done or 1)))
+
+            try:
+                download_file(get, candidate["url"], installer, candidate["size"], {}, cancelled, progress)
+            except InstallError as error:
+                tried = error
+                continue
+            return {**install_windows(installer, folder, all_users, cancelled, report, platform), "release": candidate["version"]}
+        raise tried or InstallError(t("No Tesseract installer was found."))
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def brew_command(brew, update=False):
+    return [brew, "upgrade" if update else "install", "tesseract"]
+
+
+def run_brew(command, cancelled, report):
+    """Run a brew command in the background, showing each line it prints as progress, until it ends or Stop is clicked."""
+    environment = {**os.environ, "HOMEBREW_NO_ENV_HINTS": "1"}
+    try:
+        run_cancellable(command, cancelled, environment, on_line=lambda line: report(re.sub(r"\x1b\[[0-9;]*m", "", line).strip()[:200], None))
+    except RuntimeError as error:
+        raise InstallError(t("Homebrew could not finish: {reason}", reason=str(error).split(": ", 1)[-1])) from None
+    except OSError as error:
+        raise InstallError(t("Homebrew could not start ({error}).", error=error)) from error
+
+
+def install_tesseract_brew(cancelled, report, update=False, brew=None):
+    brew = brew if brew is not None else brew_program()
+    if not brew:
+        raise InstallError(t("Homebrew was not found. Install it from brew.sh first."))
+    report(t("Updating Tesseract with Homebrew") if update else t("Installing Tesseract with Homebrew"), None)
+    run_brew(brew_command(brew, update), cancelled, report)
+    found = program("tesseract")
+    if not found:
+        raise InstallError(t("Homebrew finished, but Tesseract was not found afterwards."))
+    report(t("Installed"), 1)
+    return {"program": found, "version": tesseract_version(found)}
+
+
+def brew_outdated(brew):
+    """{"latest", "installed", "newer"} from `brew outdated`: whether Homebrew has a newer Tesseract than the one installed."""
+    try:
+        said = subprocess.run([brew, "outdated", "--verbose", "tesseract"], capture_output=True, text=True, timeout=120,
+                              env={**os.environ, "HOMEBREW_NO_ENV_HINTS": "1"}, **HIDDEN).stdout
+    except (OSError, subprocess.SubprocessError):
+        raise InstallError(t("Homebrew could not be asked about Tesseract.")) from None
+    found = re.search(r"^tesseract\s+\(([^)]*)\)\s*<\s*(\S+)", said, re.MULTILINE)
+    if found:
+        return {"latest": found.group(2), "installed": found.group(1).split(",")[-1].strip(), "newer": True}
+    return {"latest": "", "installed": "", "newer": bool(re.search(r"^tesseract\b", said, re.MULTILINE))}
+
+
+def check_program(found, get=None, platform=None):
+    """{"kind", "latest", "installed", "newer"} for the Tesseract program: on Windows the installed version against UB
+    Mannheim's newest, on macOS Homebrew's say, and on Linux nothing, as the package manager keeps it current."""
+    system = system_name(platform)
+    if not found.get("tesseract"):
+        return {"kind": "", "latest": "", "installed": "", "newer": False}
+    if system == "windows":
+        latest = find_installer(get or http_get)[0]["version"]
+        installed = found.get("version", "")
+        return {"kind": "windows", "latest": latest, "installed": installed,
+                "newer": bool(version_numbers(latest)) and version_numbers(latest) > version_numbers(installed)}
+    brew = brew_program() if system == "macos" else ""
+    if brew:
+        return {"kind": "brew", **brew_outdated(brew)}
+    return {"kind": "", "latest": "", "installed": found.get("version", ""), "newer": False}
+
+
+def tess_downloads(platform=None, folders=None):
+    """{"installer": path, "languages": [paths]}: the UB Mannheim installer (on Windows) and the .traineddata files in the
+    Downloads folder that Subtext doesn't have yet, newest installer first. A browser's "(1)" copy counts."""
+    system = system_name(platform)
+    installers, languages = [], {}
+    for folder in downloads_folders() if folders is None else [Path(folder) for folder in folders]:
+        try:
+            entries = [entry for entry in folder.iterdir() if entry.is_file()]
+        except OSError:
+            continue
+        for entry in entries:
+            if system == "windows" and INSTALLER_FILE.match(entry.name):
+                installers.append(entry)
+            elif LANGUAGE_FILE.match(entry.name) and entry.stat().st_size > 0:
+                languages.setdefault(entry.name, entry)
+    installers.sort(key=lambda entry: entry.stat().st_mtime, reverse=True)
+    return {"installer": str(installers[0]) if installers else "",
+            "languages": [str(languages[key]) for key in sorted(languages, key=str.lower)][:12]}
+
+
+def tess_state(data, found_program="", platform=None, release=None, downloads=None):
+    """What the Tesseract settings need besides the tools: the system, how Tesseract gets installed on it, the Linux
+    command, and what is waiting in Downloads."""
+    system = system_name(platform)
+    brew = brew_program() if system == "macos" else ""
+    folder, _ = installer_target(found_program, None) if system == "windows" else ("", False)
+    present = tess_downloads(platform) if downloads is None else downloads
+
+    def have(path):
+        placed = language_path(data, ("script/" if Path(path).name[0].isupper() else "") + Path(path).name[:-12]) if data else None
+        return bool(placed and placed.is_file())
+
+    return {"system": system, "brew": brew, "oneClick": system == "windows" or (system == "macos" and bool(brew)),
+            "installFolder": folder, "guide": TESSERACT_GUIDE,
+            "linux": linux_distribution(release) if system == "linux" else {},
+            "tessdata": str(tessdata_folder(data)) if data else "",
+            "downloads": {"installer": present["installer"], "languages": [path for path in present["languages"] if not have(path)]}}
+
+
+def classify_tess_file(path):
+    """"installer" (the UB Mannheim installer, .exe) or "language" (.traineddata), else an InstallError."""
+    path = Path(path)
+    if INSTALLER_FILE.match(path.name) or (path.suffix.lower() == ".exe" and "tesseract" in path.name.lower() and "setup" in path.name.lower()):
+        return "installer"
+    if path.suffix.lower() == ".traineddata":
+        return "language"
+    raise InstallError(t("Subtext can't tell what {name} is. Choose the Tesseract installer (.exe) or a .traineddata file.", name=path.name))
+
+
+def install_tess_files(data, paths, cancelled, report, platform=None, current="", env=None):
+    """Install what the user downloaded: the UB Mannheim installer (Windows) and/or .traineddata files, which go into
+    Subtext's tessdata folder (a capitalised name such as Latin.traineddata is a script, so it goes in script/)."""
+    paths = [Path(path).expanduser() for path in paths]
+    if not paths:
+        raise InstallError(t("No file was chosen."))
+    for path in paths:
+        if not path.is_file():
+            raise InstallError(t("{name} was not found.", name=path))
+    kinds = [classify_tess_file(path) for path in paths]
+    if "installer" in kinds and system_name(platform) != "windows":
+        raise InstallError(t("The Tesseract installer is for Windows."))
+    if kinds.count("installer") > 1:
+        raise InstallError(t("Choose one Tesseract installer at a time. A second one was left alone."))
+    staging, staged = new_staging(data, tesseract_root(data)), []
+    result = {"program": "", "version": "", "languages": []}
+    try:
+        for number, (path, kind) in enumerate(zip(paths, kinds)):
+            report(t("Reading {name}", name=path.name), 0.1 + 0.4 * number / len(paths))
+            if kind == "language":
+                if not LANGUAGE_FILE.match(path.name):
+                    raise InstallError(t("{name} is not the name of a language.", name=path.name))
+                if path.stat().st_size == 0:
+                    raise InstallError(t("{name} is empty.", name=path.name))
+                copy = staging / path.name
+                shutil.copy2(path, copy)
+                staged.append((("script/" if path.name[0].isupper() else "") + path.name[:-12], copy))
+        for path, kind in zip(paths, kinds):
+            if kind == "installer":
+                folder, all_users = installer_target(current, env)
+                result.update(install_windows(path, folder, all_users, cancelled, report, platform))
+        if cancelled.is_set():
+            raise Cancelled()
+        record = tess_record(data)
+        record.setdefault("languages", {})
+        for code, copy in staged:
+            final = language_path(data, code)
+            final.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(copy, final)
+            record["languages"][code] = {"sha": blob_sha(final), "size": final.stat().st_size, "quality": ""}
+            result["languages"].append(code)
+        if staged:
+            save_tess_record(data, record)
+        report(t("Installed"), 1)
+        return result
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def parse_languages(text):
+    """The languages `tesseract --list-langs` prints (its first line says where it looked), without osd and the scripts."""
+    return [line.strip() for line in str(text).splitlines()[1:]
+            if line.strip() and line.strip() != "osd" and not line.strip().startswith("script/")]
+
+
+def tesseract_languages(tesseract, own=None):
+    """The languages Tesseract can read: those of its own folders, merged with those of Subtext's tessdata folder `own`
+    (asked with --tessdata-dir) when that holds any."""
+    languages = []
+    for extra in [[]] + ([["--tessdata-dir", str(own)]] if own else []):
+        listed = subprocess.run([tesseract, "--list-langs", *extra], capture_output=True, text=True, timeout=10, **HIDDEN)
+        languages += parse_languages(listed.stdout)
+    return sorted(dict.fromkeys(languages))
+
+
 def tools(options, memory, host=None):
     """{"ffmpeg", "ffprobe", "tesseract", "seconv": paths or "", "version": Tesseract's version or "", "languages": its
-    installed languages, "seconvVersion", "nocrDatabase": the nOCR database that would be read with or ""}. These are
-    kept in `memory` until the chosen Tesseract or seconv changes, as asking for them takes a moment. install_state() adds
-    what the one-click nOCR install needs to know."""
+    installed languages, including those in Subtext's own tessdata folder, "seconvVersion", "nocrDatabase": the nOCR
+    database that would be read with or ""}. These are kept in `memory` until the chosen Tesseract, seconv, or language
+    files change, as asking for them takes a moment. install_state() adds what the one-click nOCR install needs to know,
+    and tess_state() what the Tesseract settings need."""
+    use_host(host)
     tesseract = program("tesseract", options.get("tesseract", ""))
-    key = ("tesseract", tesseract)
+    data = data_folder(host)
+    own = tessdata_folder(data) if data else None
+    ours = tess_installed(data)
+    # A reinstall or update replaces the program where it is, and languages come and go, so both are part of what is remembered.
+    key = ("tesseract", tesseract, Path(tesseract).stat().st_mtime_ns if tesseract and Path(tesseract).exists() else 0,
+           tuple((entry["code"], entry["size"]) for entry in ours))
     if key not in memory:
         languages, version = [], ""
         if tesseract:
             try:
-                listed = subprocess.run([tesseract, "--list-langs"], capture_output=True, text=True, timeout=10, **HIDDEN)
-                languages = sorted(line.strip() for line in listed.stdout.splitlines()[1:]
-                                   if line.strip() and line.strip() != "osd")
+                languages = tesseract_languages(tesseract, own if ours else None)
                 said = subprocess.run([tesseract, "--version"], capture_output=True, text=True, timeout=10, **HIDDEN)
                 found = re.search(r"tesseract\s+v?(\d+(?:\.\d+)+)", said.stdout + said.stderr, re.IGNORECASE)
                 version = found.group(1) if found else ""
             except (OSError, subprocess.SubprocessError):
                 pass
         memory[key] = {"languages": languages, "version": version}
-    data = data_folder(host)
     seconv = seconv_program(options.get("seconv", ""), data)
     # A reinstall replaces the program where it is, so its date is part of what the version is remembered for.
-    key = ("seconv", seconv, Path(seconv).stat().st_mtime_ns if seconv and Path(seconv).exists() else 0)
-    if key not in memory:
-        memory[key] = seconv_version(seconv) if seconv else ""
+    seconv_key = ("seconv", seconv, Path(seconv).stat().st_mtime_ns if seconv and Path(seconv).exists() else 0)
+    if seconv_key not in memory:
+        memory[seconv_key] = seconv_version(seconv) if seconv else ""
     # MediaFlo 1.14.7+ shares the FFmpeg it uses, which may be its own copy rather than one on PATH.
     shared = getattr(host, "tool", None)
     return {"ffmpeg": program("ffmpeg", options.get("ffmpeg") or (shared("ffmpeg") if shared else "")),
             "ffprobe": program("ffprobe", options.get("ffprobe") or (shared("ffprobe") if shared else "")),
-            "tesseract": tesseract, "defaultFolder": default_folder(), **memory[("tesseract", tesseract)],
-            "seconv": seconv, "seconvVersion": memory[key],
-            "nocrDatabase": nocr_database(options.get("nocrDatabase", ""), seconv, data=data), **install_state(data)}
+            "tesseract": tesseract, "defaultFolder": default_folder(), **memory[key],
+            "seconv": seconv, "seconvVersion": memory[seconv_key],
+            "nocrDatabase": nocr_database(options.get("nocrDatabase", ""), seconv, data=data), **install_state(data),
+            "tessdata": {"folder": str(own) if own else "", "languages": ours, "quality": tess_record(data).get("quality", "fast") if data else "fast"},
+            "tesseractSetup": tess_state(data, tesseract)}
 
 
 # Finding the picture subtitles in a video.
@@ -1220,10 +1923,11 @@ def tidy(text):
     return "\n".join(lines)
 
 
-def read_pictures(pictures, tesseract, language, folder, cancelled, progress, workers=1, memory=None, keep=False):
+def read_pictures(pictures, tesseract, language, folder, cancelled, progress, workers=1, memory=None, keep=False, tessdata=""):
     """The text Tesseract reads in each QImage, in order, read in batches so progress and cancelling keep up. With
     more than one worker, that many Tesseracts read batches at once. Pictures that are None are blank and read as "".
-    With `keep`, the pictures stay in `folder` as 000012.png, numbered by their place in `pictures`."""
+    With `keep`, the pictures stay in `folder` as 000012.png, numbered by their place in `pictures`. With `tessdata`, Tesseract
+    reads that language data folder (--tessdata-dir), which is Subtext's own."""
     workers = max(1, min(4, int(workers or 1)))
     size = BATCH if workers == 1 else BATCH // 2
     memory = {} if memory is None else memory
@@ -1238,6 +1942,8 @@ def read_pictures(pictures, tesseract, language, folder, cancelled, progress, wo
         listing = Path(folder) / f"pictures-{batch}.txt"
         listing.write_text("\n".join(names) + "\n", encoding="utf-8")
         command = [tesseract, str(listing), "stdout", "-l", language, "--psm", "6"]
+        if tessdata:
+            command += ["--tessdata-dir", str(tessdata)]
         # The LSTM engine reads best; language data without it falls back to Tesseract's own choice.
         if memory.get(("legacy", tesseract, language)):
             output = run_cancellable(command, stop, environment)
@@ -1585,6 +2291,8 @@ def read_track(options, host):
     reading = LANGUAGES.get(language, ("", ""))[1] or fallback
     if installed and reading not in installed:
         reading = fallback
+    # Language data Subtext installed itself is read from its own folder; the system's, from where Tesseract keeps it.
+    tessdata = tessdata_for(data_folder(host), reading)
     save_in = None if options.get("saveTo") == "beside" else (options.get("folder") or default_folder())
     naming = Naming(options, host)
     target = naming.path(path, language, save_in, options.get("name") or "")
@@ -1633,7 +2341,7 @@ def read_track(options, host):
                     owners.append(number)
             texts = read_pictures(pictures, found["tesseract"], reading, str(work), cancelled,
                                   lambda done: host.report(status, 0.1 + 0.9 * done), options.get("workers") or 1,
-                                  host.memory, keep)
+                                  host.memory, keep, tessdata)
         except BaseException:
             if keep:
                 shutil.rmtree(work, ignore_errors=True)
@@ -1662,6 +2370,7 @@ def read_track(options, host):
 # MediaFlo's worker functions.
 
 def action(name, options, host):
+    use_host(host)
     if name == "scan":
         ffprobe = tools(options, host.memory, host)["ffprobe"]
         videos = []
@@ -1673,6 +2382,8 @@ def action(name, options, host):
         return json.dumps(videos)
     if name.startswith("nocr-"):
         return nocr_action(name, options, host)
+    if name.startswith("tess-"):
+        return tess_action(name, options, host)
     if name == "read":
         try:
             return json.dumps({**read_track(options, host), "path": options["path"], "index": int(options["index"])})
@@ -1687,7 +2398,7 @@ def nocr_action(name, options, host):
     and "nocr-check" (whether there is a newer SeConv). Each returns JSON; a failure raises with a plain message."""
     data = data_folder(host)
     if data is None:
-        raise RuntimeError("MediaFlo gave Subtext no folder of its own to install into.")
+        raise RuntimeError(t("MediaFlo gave Subtext no folder of its own to install into."))
 
     def report(text, fraction=None):
         host.report(text, None if fraction is None else max(0, min(1, fraction)))
@@ -1703,13 +2414,55 @@ def nocr_action(name, options, host):
         if name == "nocr-check":
             return json.dumps(check_for_update(data))
     except Cancelled:
-        raise RuntimeError("Stopped.") from None
+        raise RuntimeError(t("Stopped.")) from None
+    except InstallError as error:
+        raise RuntimeError(str(error)) from None
+    raise ValueError(f"Subtext has no action called {name}.")
+
+
+def tess_action(name, options, host):
+    """The Tesseract install's actions, run on MediaFlo's worker thread: "tess-languages" (the language list from GitHub),
+    "tess-install-languages", "tess-remove-languages", "tess-install-program" (the Windows installer or Homebrew),
+    "tess-install-files" (what the user downloaded), and "tess-check" (newer language data or program?). Each returns JSON;
+    a failure raises with a plain message in MediaFlo's language."""
+    data = data_folder(host)
+    if data is None:
+        raise RuntimeError(t("MediaFlo gave Subtext no folder of its own to install into."))
+    quality = options.get("quality") if options.get("quality") in TESSDATA_REPOS else "fast"
+
+    def report(text, fraction=None):
+        host.report(text, None if fraction is None else max(0, min(1, fraction)))
+
+    try:
+        if name == "tess-languages":
+            return json.dumps(language_choices(http_get, quality, data, options.get("defaultLanguage", ""), options.get("fallbackLanguage", "")))
+        if name == "tess-install-languages":
+            return json.dumps(install_languages(data, list(options.get("languages") or []), quality, host.cancelled, report))
+        if name == "tess-remove-languages":
+            return json.dumps(remove_languages(data, list(options.get("languages") or [])))
+        found = tools(options, host.memory, host)
+        if name == "tess-install-program":
+            update = bool(options.get("update"))
+            if sys.platform == "win32":
+                done = install_tesseract_windows(data, found["tesseract"] if update else "", host.cancelled, report)
+            elif sys.platform == "darwin":
+                done = install_tesseract_brew(host.cancelled, report, update)
+            else:
+                raise InstallError(t("Subtext can't install Tesseract on Linux. Its settings show the command to run."))
+            return json.dumps(done)
+        if name == "tess-install-files":
+            return json.dumps(install_tess_files(data, list(options.get("files") or []), host.cancelled, report, current=found["tesseract"]))
+        if name == "tess-check":
+            return json.dumps({"languages": check_languages(data, http_get, quality), "program": check_program(found)})
+    except Cancelled:
+        raise RuntimeError(t("Stopped.")) from None
     except InstallError as error:
         raise RuntimeError(str(error)) from None
     raise ValueError(f"Subtext has no action called {name}.")
 
 
 def query(name, options, host):
+    use_host(host)
     if name == "tools":
         return json.dumps(tools(options, host.memory, host))
     if name == "folder":

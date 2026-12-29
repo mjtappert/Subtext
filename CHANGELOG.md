@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.1
+
+- **One-click Tesseract language data, on every system.** **Languages…** in Subtext's settings lists Tesseract's
+  languages with their names and sizes from `tessdata_fast` or `tessdata_best` (**Fast** or **Best**), ticks the ones
+  your videos need (MediaFlo's default language, the fallback language, and `osd`), and installs them into Subtext's own
+  folder after checking each file's size and git SHA, so a bad download changes nothing. Installed languages have
+  **Remove**, and **Check for update** compares them with GitHub. Subtext reads a language from its own folder with
+  `--tessdata-dir` when it has it there; languages from your system's packages keep working and are listed together.
+  A note appears for Tesseract older than 4.
+- **Installing the Tesseract program.** Windows: **Download and install Tesseract** gets UB Mannheim's installer, checks
+  its size and digital signature, and installs it for you without a window, per user, with an update check. macOS:
+  **Install with Homebrew** and **Update with Homebrew** run `brew` in the background with progress and Stop; without
+  Homebrew, the steps and its install command. Linux: the exact command for your distribution (Arch, Debian, Fedora,
+  openSUSE, Alpine, and those based on them) with a **Copy** button. **Install from downloaded files…** and the Downloads
+  offer now take the Tesseract installer and `.traineddata` files too.
+- **Both credits in About.** The About box names Tesseract and nOCR with their versions, and the language data's source,
+  whichever engine is chosen.
+- **Install messages in French.** Errors and progress of the install, for Tesseract and nOCR, now show in MediaFlo's
+  interface language.
+
 ## 0.5.0
 
 - **nOCR as an OCR engine.** Subtext's settings have a new **OCR engine** choice: Tesseract, as before, or Subtitle Edit's
