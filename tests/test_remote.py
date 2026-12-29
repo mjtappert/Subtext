@@ -77,7 +77,7 @@ class RemoteTests(unittest.TestCase):
         self.assertEqual(panel["summary"], "2 videos · 3 tracks to read")
         self.assertEqual([(item["id"], item["title"], item["status"], item["level"]) for item in panel["items"]],
                          [(str(self.films[0]), "Harbor.mkv", "2 tracks to read", "muted"),
-                          (str(self.films[1]), "Ridge.mkv", "1 tracks to read", "muted")])
+                          (str(self.films[1]), "Ridge.mkv", "1 track to read", "muted")])
         self.assertEqual([setting["key"] for setting in panel["settings"]],
                          ["language.eng", "language.fra", "ocrEngine", "fallbackLanguage", "saveTo", "captionsTag", "forcedTag", "overwrite"])
         self.assertEqual({action["key"]: (action["pick"], action["items"], action["enabled"]) for action in panel["actions"]},
