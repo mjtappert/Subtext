@@ -991,10 +991,11 @@ class RealHybridTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         try:
-            from PySide6.QtGui import QGuiApplication
+            from PySide6.QtWidgets import QApplication
         except ImportError as error:
             raise unittest.SkipTest(str(error))
-        QGuiApplication.instance() or QGuiApplication([])
+        # A QApplication, not a QGuiApplication: the window tests that follow in the same run need one for their dialogs.
+        QApplication.instance() or QApplication([])
         cls.folder = tempfile.TemporaryDirectory()
         cls.root = Path(cls.folder.name)
         cls.video = build_sample(cls.root)
