@@ -610,3 +610,182 @@ msgstr "Fonctionne avec MediaFlo Remote"
 
 msgid "Works with MediaFlo Remote: see and control %1 from your other computers and the MediaFlo Remote phone app. Turn it on in MediaFlo's Settings → Remote access."
 msgstr "Fonctionne avec MediaFlo Remote : voyez et contrôlez %1 depuis vos autres ordinateurs et l’application MediaFlo Remote. Activez-le dans Paramètres → Accès à distance de MediaFlo."
+
+msgid "OCR engine"
+msgstr "Moteur de reconnaissance"
+
+msgid "Tesseract (default)"
+msgstr "Tesseract (par défaut)"
+
+msgid "nOCR (Subtitle Edit)"
+msgstr "nOCR (Subtitle Edit)"
+
+msgid "Tesseract reads the pictures with language data. Choose nOCR to read with Subtitle Edit instead."
+msgstr "Tesseract lit les images avec des données de langue. Choisissez nOCR pour lire avec Subtitle Edit."
+
+msgid "nOCR matches each letter's shape against a database from Subtitle Edit. There is no language data to install, and the database decides which scripts it can read."
+msgstr "nOCR compare la forme de chaque lettre à une base de données de Subtitle Edit. Aucune donnée de langue à installer, et la base détermine les écritures lisibles."
+
+msgid "Subtext needs Subtitle Edit's seconv and an nOCR database to read pictures."
+msgstr "Subtext a besoin de seconv, de Subtitle Edit, et d’une base de données nOCR pour lire les images."
+
+msgid "Subtitle Edit's seconv"
+msgstr "seconv de Subtitle Edit"
+
+msgid "Choose seconv"
+msgstr "Choisir seconv"
+
+msgid "Found seconv from Subtitle Edit %1."
+msgstr "seconv de Subtitle Edit %1 trouvé."
+
+msgid "Found seconv."
+msgstr "seconv trouvé."
+
+msgid "nOCR database"
+msgstr "Base de données nOCR"
+
+msgid "Choose an nOCR database"
+msgstr "Choisir une base de données nOCR"
+
+msgid "Reading with %1. Latin.nocr reads Latin-script languages, such as English, French, and German. Choose another .nocr file for another script."
+msgstr "Lecture avec %1. Latin.nocr lit les langues en écriture latine, comme l’anglais, le français et l’allemand. Choisissez un autre fichier .nocr pour une autre écriture."
+
+msgid "That nOCR database file was not found."
+msgstr "Ce fichier de base de données nOCR est introuvable."
+
+msgid "No Latin.nocr was found in Subtitle Edit's data folder. Choose a .nocr file above."
+msgstr "Aucun Latin.nocr n’a été trouvé dans le dossier de données de Subtitle Edit. Choisissez un fichier .nocr ci-dessus."
+
+msgid "seconv was not found. Install it, or choose it above."
+msgstr "seconv est introuvable. Installez-le, ou choisissez-le ci-dessus."
+
+msgid "Subtitle Edit releases"
+msgstr "versions de Subtitle Edit"
+
+msgid "Not used with nOCR, which reads with one database whatever the language. A track that doesn't say its language is named after MediaFlo's default language, if one is set."
+msgstr "Sans effet avec nOCR, qui lit avec une seule base de données quelle que soit la langue. Une piste qui n’indique pas sa langue est nommée d’après la langue par défaut de MediaFlo, si elle est définie."
+
+msgid "nOCR reads each track in Subtitle Edit, so picture cleanup, reading several pictures at once, and keeping pictures for Clean up subtitles don't apply to it."
+msgstr "nOCR lit chaque piste dans Subtitle Edit : le nettoyage des images, la lecture de plusieurs images à la fois et la conservation des images pour Nettoyer les sous-titres ne s’appliquent donc pas."
+
+msgid "Text is read with %1 (%2), free software under the MIT License. Subtitle Edit is installed separately and is not included with Subtext."
+msgstr "Le texte est lu avec %1 (%2), un logiciel libre sous licence MIT. Subtitle Edit s’installe séparément et n’est pas inclus dans Subtext."
+
+msgid "nOCR in Subtitle Edit"
+msgstr "nOCR de Subtitle Edit"
+
+msgid "nOCR in Subtitle Edit %1"
+msgstr "nOCR de Subtitle Edit %1"
+
+msgid "Subtitle Edit's seconv was not found. Subtext's settings show how to install it."
+msgstr "seconv de Subtitle Edit est introuvable. Les réglages de Subtext expliquent comment l’installer."
+
+msgid "seconv was not found."
+msgstr "seconv est introuvable."
+
+msgid "No nOCR database was found. Subtext's settings show how to get one."
+msgstr "Aucune base de données nOCR n’a été trouvée. Les réglages de Subtext expliquent comment en obtenir une."
+
+msgid "No nOCR database was found."
+msgstr "Aucune base de données nOCR n’a été trouvée."
+
+msgid "Subtitle Edit's seconv or its nOCR database was not found on this computer. Subtext's settings show how to install them."
+msgstr "seconv de Subtitle Edit ou sa base de données nOCR est introuvable sur cet ordinateur. Les réglages de Subtext expliquent comment les installer."
+
+msgid "Tesseract or nOCR"
+msgstr "Tesseract ou nOCR"
+
+msgid "Found seconv from Subtitle Edit %1, which has no nOCR. Subtitle Edit 5 or later is needed."
+msgstr "seconv de Subtitle Edit %1 a été trouvé, mais il n’a pas nOCR. Il faut Subtitle Edit 5 ou plus récent."
+
+msgid "nOCR needs seconv from Subtitle Edit 5 or later. Subtext's settings show where to get it."
+msgstr "nOCR a besoin de seconv de Subtitle Edit 5 ou plus récent. Les réglages de Subtext indiquent où l’obtenir."
+
+msgid "seconv is too old."
+msgstr "seconv est trop ancien."
+
+msgid "Click <b>Download and install nOCR</b>. Subtext gets two files from Subtitle Edit: the SeConv program for %1 (about 40 MB) and the %2 letter database (about 1 MB)."
+msgstr "Cliquez sur <b>Télécharger et installer nOCR</b>. Subtext récupère deux fichiers de Subtitle Edit : le programme SeConv pour %1 (environ 40 Mo) et la base de lettres %2 (environ 1 Mo)."
+
+msgid "your computer"
+msgstr "votre ordinateur"
+
+msgid "Wait until it says Installed. Subtext finds both files by itself."
+msgstr "Attendez que « Installé » s’affiche. Subtext trouve les deux fichiers tout seul."
+
+msgid "Read your subtitles as usual."
+msgstr "Lisez vos sous-titres comme d’habitude."
+
+msgid "Download and install nOCR"
+msgstr "Télécharger et installer nOCR"
+
+msgid "Check for update"
+msgstr "Rechercher une mise à jour"
+
+msgid "Reinstall"
+msgstr "Réinstaller"
+
+msgid "Install from downloaded files…"
+msgstr "Installer depuis des fichiers téléchargés…"
+
+msgid "Install %1 and %2 from Downloads"
+msgstr "Installer %1 et %2 depuis Téléchargements"
+
+msgid "Install %1 from Downloads"
+msgstr "Installer %1 depuis Téléchargements"
+
+msgid "Database to download"
+msgstr "Base de données à télécharger"
+
+msgid "Show all"
+msgstr "Afficher toutes"
+
+msgid "Download %1"
+msgstr "Télécharger %1"
+
+msgid "Installing nOCR"
+msgstr "Installation de nOCR"
+
+msgid "Installed: SeConv %1 and %2."
+msgstr "Installé : SeConv %1 et %2."
+
+msgid "Installed: SeConv and %1."
+msgstr "Installé : SeConv et %1."
+
+msgid "Subtext keeps its copy in %1."
+msgstr "Subtext garde sa copie dans %1."
+
+msgid "Or download them yourself: on the %1 page, under Assets, download <b>%2</b>; on the %3 page, download <b>%4</b>. Then click Install from downloaded files. Subtext also finds them in your Downloads folder."
+msgstr "Ou téléchargez-les vous-même : sur la page %1, sous Assets, téléchargez <b>%2</b> ; sur la page %3, téléchargez <b>%4</b>. Cliquez ensuite sur Installer depuis des fichiers téléchargés. Subtext les trouve aussi dans votre dossier Téléchargements."
+
+msgid "Subtitle Edit Ocr folder"
+msgstr "dossier Ocr de Subtitle Edit"
+
+msgid "the SeConv file for your computer"
+msgstr "le fichier SeConv de votre ordinateur"
+
+msgid "nOCR is part of Subtitle Edit 5 or later (MIT license). It is installed separately and is not included with Subtext. The files come from Subtitle Edit's GitHub."
+msgstr "nOCR fait partie de Subtitle Edit 5 ou plus récent (licence MIT). Il s’installe séparément et n’est pas inclus avec Subtext. Les fichiers viennent du GitHub de Subtitle Edit."
+
+msgid "Choose the SeConv download (.zip or .tar.gz), the seconv program, or a .nocr file"
+msgstr "Choisissez le téléchargement de SeConv (.zip ou .tar.gz), le programme seconv ou un fichier .nocr"
+
+msgid "A newer SeConv is available: %1, and you have %2. Click Reinstall to update it."
+msgstr "Un SeConv plus récent est disponible : %1, et vous avez %2. Cliquez sur Réinstaller pour le mettre à jour."
+
+msgid "SeConv %1 is the newest."
+msgstr "SeConv %1 est la version la plus récente."
+
+msgid "SeConv %1"
+msgstr "SeConv %1"
+
+msgid "SeConv"
+msgstr "SeConv"
+
+msgid "Installed %1."
+msgstr "%1 installé."
+
+msgid "%n nOCR databases are available. Choose one to download."
+msgid_plural "%n nOCR databases are available. Choose one to download."
+msgstr[0] "%n base de données nOCR est disponible. Choisissez-en une à télécharger."
+msgstr[1] "%n bases de données nOCR sont disponibles. Choisissez-en une à télécharger."

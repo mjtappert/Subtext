@@ -79,7 +79,7 @@ class RemoteTests(unittest.TestCase):
                          [(str(self.films[0]), "Harbor.mkv", "2 tracks to read", "muted"),
                           (str(self.films[1]), "Ridge.mkv", "1 tracks to read", "muted")])
         self.assertEqual([setting["key"] for setting in panel["settings"]],
-                         ["language.eng", "language.fra", "fallbackLanguage", "saveTo", "captionsTag", "forcedTag", "overwrite"])
+                         ["language.eng", "language.fra", "ocrEngine", "fallbackLanguage", "saveTo", "captionsTag", "forcedTag", "overwrite"])
         self.assertEqual({action["key"]: (action["pick"], action["items"], action["enabled"]) for action in panel["actions"]},
                          {"add": ("files", False, True), "addFolder": ("folder", False, True), "start": ("", False, True),
                           "remove": ("", True, True), "clear": ("", False, True)})
@@ -98,6 +98,14 @@ class RemoteTests(unittest.TestCase):
         ok, message = self.dialog.remote_request({"action": "start"})
         self.assertFalse(ok)
         self.assertIn("Tesseract was not found", message)
+        # With nOCR chosen from the other computer, it is seconv and the database that must be there.
+        self.assertTrue(self.dialog.remote_request({"setting": "ocrEngine", "value": "nocr"})[0])
+        QTest.qWait(20)
+        self.assertEqual(self.setting("ocrEngine")["value"], "nocr")
+        self.evaluate("root.toolInfo = ({ ffmpeg: '', ffprobe: '', tesseract: '/usr/bin/tesseract', languages: [], seconv: '', nocrDatabase: '' })")
+        ok, message = self.dialog.remote_request({"action": "start"})
+        self.assertFalse(ok)
+        self.assertIn("seconv", message)
         self.assertFalse(self.evaluate("root.reading"))
 
         self.assertEqual(self.dialog.remote_request({"action": "remove", "items": [str(self.films[0])]}),
