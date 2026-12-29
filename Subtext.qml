@@ -31,12 +31,17 @@ Rectangle {
     readonly property var fixes: ["ocr", "spelling", "spaces", "extra_spaces", "line_breaks", "empty"]
     readonly property int ocrWorkers: Math.max(1, Math.min(4, parseInt(saved.ocrWorkers) || 1))
     readonly property bool keepPictures: saved.keepPictures !== false
+    // "tesseract" reads the pictures here with Tesseract; "nocr" hands each track to Subtitle Edit's seconv.
+    readonly property string ocrEngine: saved.ocrEngine === "nocr" ? "nocr" : "tesseract"
+    readonly property bool usesNocr: ocrEngine === "nocr"
+    readonly property bool engineReady: usesNocr ? (toolInfo.seconv || "") !== "" && (toolInfo.nocrDatabase || "") !== ""
+                                                 : toolInfo.tesseract !== ""
     // Reading settings in Advanced that differ from the defaults.
     readonly property int advancedChanges: ["prepUpscale", "prepCrop", "prepContrast", "prepInvert", "keepPictures"]
         .filter(name => saved[name] === false).length + (ocrWorkers !== 1 ? 1 : 0)
 
     property bool showSettings: false
-    property var toolInfo: ({ ffmpeg: "", ffprobe: "", tesseract: "", languages: [] })
+    property var toolInfo: ({ ffmpeg: "", ffprobe: "", tesseract: "", languages: [], seconv: "", seconvVersion: "", nocrDatabase: "" })
     // Per track, keyed "path|index": {state: waiting, reading, done, failed, skipped; text; srt}.
     property var results: ({})
     property var skipped: ({})
@@ -471,7 +476,7 @@ Rectangle {
         const next = Object.assign({}, saved)
         next[name] = value
         host.savePluginSettings(next)
-        if (name === "tesseract")
+        if (name === "tesseract" || name === "seconv" || name === "nocrDatabase")
             refreshTools()
     }
 
@@ -483,12 +488,12 @@ Rectangle {
     }
 
     function askTools() {
-        const answer = host.queryAction("tools", { tesseract: saved.tesseract || "" })
+        const answer = host.queryAction("tools", { tesseract: saved.tesseract || "", seconv: saved.seconv || "", nocrDatabase: saved.nocrDatabase || "" })
         try {
             toolInfo = JSON.parse(answer)
             toolsRetry.stop()
         } catch (error) {
-            toolInfo = { ffmpeg: "", ffprobe: "", tesseract: "", languages: [] }
+            toolInfo = { ffmpeg: "", ffprobe: "", tesseract: "", languages: [], seconv: "", seconvVersion: "", nocrDatabase: "" }
             // MediaFlo 1.18.3 and later answer "" to a question that takes more than two seconds, such as asking
             // Tesseract its languages the first time, and keep the answer once it is in; so Subtext asks again.
             if (answer === "" && toolsRetry.left > 0)
@@ -558,9 +563,10 @@ Rectangle {
         const jobs = paths ? chosenJobs.filter(entry => paths.indexOf(entry.path) >= 0) : chosenJobs
         if (reading || jobs.length === 0)
             return
-        if (!toolInfo.tesseract) {
-            host.showMessage(qsTr("Tesseract was not found. Subtext's settings show how to install it."), "bad", 6000)
-            sendBack(jobs.map(entry => ({ path: entry.path, state: "failed", text: qsTr("Tesseract was not found.") })), false)
+        if (!engineReady) {
+            const missing = engineMissing()
+            host.showMessage(missing.message, "bad", 6000)
+            sendBack(jobs.map(entry => ({ path: entry.path, state: "failed", text: missing.short })), false)
             return
         }
         quietRun = quiet === true
@@ -578,6 +584,15 @@ Rectangle {
         runNext()
     }
 
+    // What the chosen engine lacks, in a message and a short form for the list.
+    function engineMissing() {
+        if (!usesNocr)
+            return { message: qsTr("Tesseract was not found. Subtext's settings show how to install it."), short: qsTr("Tesseract was not found.") }
+        if (!toolInfo.seconv)
+            return { message: qsTr("Subtitle Edit's seconv was not found. Subtext's settings show how to install it."), short: qsTr("seconv was not found.") }
+        return { message: qsTr("No nOCR database was found. Subtext's settings show how to get one."), short: qsTr("No nOCR database was found.") }
+    }
+
     function runNext() {
         if (stopping || waitingJobs.length === 0) {
             finish()
@@ -591,8 +606,9 @@ Rectangle {
             path: entry.path, index: entry.index, kind: entry.kind, language: entry.language,
             forced: entry.forced, captions: entry.captions, title: entry.title || "",
             captionsTag: captionsTag, forcedTag: forcedTag,
-            overwrite: saved.overwrite === true, fallbackLanguage: fallbackLanguage,
-            tesseract: saved.tesseract || "", saveTo: saved.saveTo === "beside" ? "beside" : "folder",
+            overwrite: saved.overwrite === true, fallbackLanguage: usesNocr && canFollow ? "mediaflo" : fallbackLanguage,
+            tesseract: saved.tesseract || "", ocrEngine: ocrEngine, seconv: saved.seconv || "",
+            nocrDatabase: saved.nocrDatabase || "", saveTo: saved.saveTo === "beside" ? "beside" : "folder",
             folder: saved.outputFolder || "", name: entry.name,
             upscale: saved.prepUpscale !== false, crop: saved.prepCrop !== false,
             contrast: saved.prepContrast !== false, invert: saved.prepInvert !== false,
@@ -779,6 +795,8 @@ Rectangle {
                 : qsTr("%n videos", "", inputs.length) + " · " + qsTr("%n tracks to read", "", chosenJobs.length),
             items: inputs.slice(0, 500).map(row => remoteItem(row)),
             settings: languages.concat([
+                { key: "ocrEngine", type: "choice", label: qsTr("OCR engine"), value: ocrEngine,
+                  options: [{ value: "tesseract", label: qsTr("Tesseract") }, { value: "nocr", label: qsTr("nOCR (Subtitle Edit)") }] },
                 { key: "fallbackLanguage", type: "choice", label: qsTr("When a track's language isn't installed or is unknown"),
                   value: fallbackCodes.indexOf(fallbackLanguage) >= 0 ? fallbackLanguage : fallbackCodes[0],
                   options: fallbackCodes.map(code => ({ value: code, label: code !== "mediaflo" ? code
@@ -839,8 +857,9 @@ Rectangle {
         } else if (request.key === "start") {
             if (reading || scanning || chosenJobs.length === 0)
                 return qsTr("Choose videos with Blu-ray or DVD subtitles to read first.")
-            if (!toolInfo.tesseract)
-                return qsTr("Tesseract was not found on this computer. Subtext's settings show how to install it.")
+            if (!engineReady)
+                return usesNocr ? qsTr("Subtitle Edit's seconv or its nOCR database was not found on this computer. Subtext's settings show how to install them.")
+                                : qsTr("Tesseract was not found on this computer. Subtext's settings show how to install it.")
             start()
             if (!reading)
                 return qsTr("Subtext couldn't start reading.")
@@ -986,9 +1005,13 @@ Rectangle {
                     linkColor: theme.accent
                     font.pixelSize: 12
                     textFormat: Text.StyledText
-                    text: qsTr("Text is read with %1 (%2), free software under the Apache License 2.0. Tesseract is installed separately and is not included with Subtext.")
-                        .arg(root.toolInfo.version ? qsTr("Tesseract OCR %1").arg(root.toolInfo.version) : qsTr("Tesseract OCR"))
-                        .arg("<a href='https://github.com/tesseract-ocr/tesseract'>github.com/tesseract-ocr/tesseract</a>")
+                    text: root.usesNocr
+                        ? qsTr("Text is read with %1 (%2), free software under the MIT License. Subtitle Edit is installed separately and is not included with Subtext.")
+                            .arg(root.toolInfo.seconvVersion ? qsTr("nOCR in Subtitle Edit %1").arg(root.toolInfo.seconvVersion) : qsTr("nOCR in Subtitle Edit"))
+                            .arg("<a href='https://github.com/SubtitleEdit/subtitleedit'>github.com/SubtitleEdit/subtitleedit</a>")
+                        : qsTr("Text is read with %1 (%2), free software under the Apache License 2.0. Tesseract is installed separately and is not included with Subtext.")
+                            .arg(root.toolInfo.version ? qsTr("Tesseract OCR %1").arg(root.toolInfo.version) : qsTr("Tesseract OCR"))
+                            .arg("<a href='https://github.com/tesseract-ocr/tesseract'>github.com/tesseract-ocr/tesseract</a>")
                     onLinkActivated: link => Qt.openUrlExternally(link)
                     HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
                 }
@@ -1179,8 +1202,28 @@ Rectangle {
                 Card {
                     Layout.fillWidth: true
                     title: qsTr("Reading")
-                    description: qsTr("Subtext needs Tesseract OCR and the language data for each language it reads.")
+                    description: root.usesNocr
+                        ? qsTr("Subtext needs Subtitle Edit's seconv and an nOCR database to read pictures.")
+                        : qsTr("Subtext needs Tesseract OCR and the language data for each language it reads.")
                     Labeled {
+                        Layout.fillWidth: true
+                        label: qsTr("OCR engine")
+                        FormSelect {
+                            objectName: "ocrEngine"
+                            model: [{ text: qsTr("Tesseract (default)"), value: "tesseract" },
+                                    { text: qsTr("nOCR (Subtitle Edit)"), value: "nocr" }]
+                            currentIndex: root.usesNocr ? 1 : 0
+                            onActivated: root.saveSetting("ocrEngine", currentValue)
+                        }
+                    }
+                    Hint {
+                        Layout.fillWidth: true
+                        text: root.usesNocr
+                            ? qsTr("nOCR matches each letter's shape against a database from Subtitle Edit. There is no language data to install, and the database decides which scripts it can read.")
+                            : qsTr("Tesseract reads the pictures with language data. Choose nOCR to read with Subtitle Edit instead.")
+                    }
+                    Labeled {
+                        visible: !root.usesNocr
                         Layout.fillWidth: true
                         label: qsTr("Tesseract")
                         RowLayout {
@@ -1207,11 +1250,12 @@ Rectangle {
                     }
                     Hint {
                         Layout.fillWidth: true
-                        visible: root.toolInfo.tesseract !== ""
+                        visible: !root.usesNocr && root.toolInfo.tesseract !== ""
                         text: qsTr("Languages installed: %1.").arg(root.toolInfo.languages.join(", ") || qsTr("none"))
                     }
                     Hint {
                         objectName: "tesseractInstall"
+                        visible: !root.usesNocr
                         Layout.fillWidth: true
                         color: root.toolInfo.tesseract ? theme.muted : theme.bad
                         linkColor: theme.accent
@@ -1229,9 +1273,91 @@ Rectangle {
                         HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
                     }
                     Labeled {
+                        visible: root.usesNocr
+                        Layout.fillWidth: true
+                        label: qsTr("Subtitle Edit's seconv")
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            FormTextField {
+                                objectName: "seconvPath"
+                                Layout.fillWidth: true
+                                text: root.saved.seconv || ""
+                                placeholderText: root.toolInfo.seconv || qsTr("Not found")
+                                onEditingFinished: if (text !== (root.saved.seconv || "")) root.saveSetting("seconv", text.trim())
+                            }
+                            ActionButton {
+                                text: qsTr("Browse…")
+                                iconName: "folder"
+                                onClicked: {
+                                    const chosen = root.host.chooseFile(qsTr("Choose seconv"), root.toolInfo.seconv || "~")
+                                    if (chosen)
+                                        root.saveSetting("seconv", chosen)
+                                }
+                            }
+                        }
+                    }
+                    Hint {
+                        objectName: "seconvStatus"
+                        Layout.fillWidth: true
+                        visible: root.usesNocr && root.toolInfo.seconv !== ""
+                        text: root.toolInfo.seconvVersion ? qsTr("Found seconv from Subtitle Edit %1.").arg(root.toolInfo.seconvVersion)
+                                                          : qsTr("Found seconv.")
+                    }
+                    Labeled {
+                        visible: root.usesNocr
+                        Layout.fillWidth: true
+                        label: qsTr("nOCR database")
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            FormTextField {
+                                objectName: "nocrDatabasePath"
+                                Layout.fillWidth: true
+                                text: root.saved.nocrDatabase || ""
+                                placeholderText: root.toolInfo.nocrDatabase || qsTr("Not found")
+                                onEditingFinished: if (text !== (root.saved.nocrDatabase || "")) root.saveSetting("nocrDatabase", text.trim())
+                            }
+                            ActionButton {
+                                text: qsTr("Browse…")
+                                iconName: "folder"
+                                onClicked: {
+                                    const chosen = root.host.chooseFile(qsTr("Choose an nOCR database"), root.toolInfo.nocrDatabase || "~")
+                                    if (chosen)
+                                        root.saveSetting("nocrDatabase", chosen)
+                                }
+                            }
+                        }
+                    }
+                    Hint {
+                        objectName: "nocrDatabaseNote"
+                        Layout.fillWidth: true
+                        visible: root.usesNocr
+                        color: root.usesNocr && root.toolInfo.nocrDatabase === "" ? theme.bad : theme.muted
+                        text: root.toolInfo.nocrDatabase !== ""
+                            ? qsTr("Reading with %1. Latin.nocr reads Latin-script languages, such as English, French, and German. Choose another .nocr file for another script.").arg(root.toolInfo.nocrDatabase)
+                            : root.saved.nocrDatabase ? qsTr("That nOCR database file was not found.")
+                            : qsTr("No Latin.nocr was found in Subtitle Edit's data folder. Choose a .nocr file above.")
+                    }
+                    Hint {
+                        objectName: "nocrInstall"
+                        Layout.fillWidth: true
+                        visible: root.usesNocr
+                        color: root.engineReady ? theme.muted : theme.bad
+                        linkColor: theme.accent
+                        textFormat: Text.StyledText
+                        text: (root.toolInfo.seconv ? "" : qsTr("seconv was not found. Install it, or choose it above.") + " ")
+                            + qsTr("seconv comes with Subtitle Edit 5: download SeConv for your system from %1, unpack it, and choose the seconv program. The nOCR database Latin.nocr is in the Ocr folder of Subtitle Edit's data folder if the desktop app is installed, or download it from %2.")
+                                .arg("<a href='https://github.com/SubtitleEdit/subtitleedit/releases'>" + qsTr("Subtitle Edit releases") + "</a>")
+                                .arg("<a href='https://github.com/SubtitleEdit/subtitleedit/raw/main/Ocr/Latin.nocr'>Latin.nocr</a>")
+                        onLinkActivated: link => Qt.openUrlExternally(link)
+                        HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                    }
+                    Labeled {
                         label: qsTr("When a track's language isn't installed or is unknown")
                         FormSelect {
                             objectName: "fallbackLanguage"
+                            enabled: !root.usesNocr
                             readonly property var codes: (root.canFollow ? ["mediaflo"] : [])
                                 .concat(root.toolInfo.languages.length > 0 ? root.toolInfo.languages : ["eng"])
                             model: codes.map(code => ({
@@ -1242,6 +1368,12 @@ Rectangle {
                             currentIndex: Math.max(0, codes.indexOf(root.fallbackLanguage))
                             onActivated: root.saveSetting("fallbackLanguage", currentValue)
                         }
+                    }
+                    Hint {
+                        objectName: "nocrLanguageNote"
+                        Layout.fillWidth: true
+                        visible: root.usesNocr
+                        text: qsTr("Not used with nOCR, which reads with one database whatever the language. A track that doesn't say its language is named after MediaFlo's default language, if one is set.")
                     }
                     FormSwitch {
                         objectName: "overwriteSubtitles"
@@ -1304,9 +1436,17 @@ Rectangle {
                         Item { Layout.fillWidth: true }
                     }
 
+                    Hint {
+                        objectName: "nocrAdvancedNote"
+                        Layout.fillWidth: true
+                        visible: root.usesNocr && root.saved.advancedReading === true
+                        text: qsTr("nOCR reads each track in Subtitle Edit, so picture cleanup, reading several pictures at once, and keeping pictures for Clean up subtitles don't apply to it.")
+                    }
+
                     GridLayout {
                         objectName: "advancedReadingSettings"
                         Layout.fillWidth: true
+                        enabled: !root.usesNocr
                         visible: root.saved.advancedReading === true
                         columns: width >= 600 ? 2 : 1
                         columnSpacing: 24

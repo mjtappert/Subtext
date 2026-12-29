@@ -1,7 +1,8 @@
 """Subtext's worker: reads picture subtitles (Blu-ray PGS and DVD VobSub) from videos and writes them as SRT text.
 
 MediaFlo runs action() on a worker thread and query() on the main thread. Pictures come out of the video with FFmpeg,
-are decoded here, turned into dark text on white with Qt, and read by Tesseract in batches."""
+are decoded here, turned into dark text on white with Qt, and read by Tesseract in batches. Or, with the nOCR engine,
+the track is handed to Subtitle Edit's command-line converter (seconv), which reads it with its own pattern matching."""
 import hashlib
 import json
 import os
@@ -42,18 +43,19 @@ class Cancelled(Exception):
 
 # Finding the programs.
 
-def program(name, chosen=""):
-    """The path of `name` (ffmpeg, ffprobe, tesseract): the one chosen in Subtext's settings, else one on PATH or in
-    the usual install folders, else ""."""
+def program(name, chosen="", folders=None):
+    """The path of `name` (ffmpeg, ffprobe, tesseract, seconv): the one chosen in Subtext's settings, else one on PATH
+    or in the usual install folders (`folders` where given), else ""."""
     if chosen and Path(chosen).is_file():
         return str(chosen)
     found = shutil.which(name)
     if found:
         return found
-    folders = ["/opt/homebrew/bin", "/usr/local/bin"]
-    if sys.platform == "win32":
-        folders = [os.path.expandvars(r"%ProgramFiles%\Tesseract-OCR"),
-                   os.path.expandvars(r"%LocalAppData%\Programs\Tesseract-OCR")]
+    if folders is None:
+        folders = ["/opt/homebrew/bin", "/usr/local/bin"]
+        if sys.platform == "win32":
+            folders = [os.path.expandvars(r"%ProgramFiles%\Tesseract-OCR"),
+                       os.path.expandvars(r"%LocalAppData%\Programs\Tesseract-OCR")]
     for folder in folders:
         for candidate in (Path(folder) / name, Path(folder) / f"{name}.exe"):
             if candidate.is_file():
@@ -61,9 +63,85 @@ def program(name, chosen=""):
     return ""
 
 
+# Subtitle Edit's seconv and its nOCR databases.
+
+def seconv_folders(platform=None, env=None, home=None):
+    """The folders Subtitle Edit's seconv is usually installed in, for `platform` (sys.platform)."""
+    platform, env, home = platform or sys.platform, os.environ if env is None else env, Path(home or Path.home())
+    if platform == "win32":
+        found = [env.get("ProgramFiles"), env.get("ProgramFiles(x86)"), env.get("ProgramW6432")]
+        found = [Path(base) / "Subtitle Edit" for base in found if base]
+        if env.get("LocalAppData"):
+            found.append(Path(env["LocalAppData"]) / "Programs" / "Subtitle Edit")
+        return [str(folder) for folder in found]
+    if platform == "darwin":
+        return ["/Applications/Subtitle Edit.app/Contents/MacOS", str(home / "Applications" / "Subtitle Edit.app" / "Contents" / "MacOS"),
+                "/opt/homebrew/bin", "/usr/local/bin", str(home / ".local" / "bin")]
+    return [str(home / ".local" / "bin"), "/opt/subtitleedit", "/opt/SubtitleEdit", "/opt/subtitle-edit",
+            str(home / "SubtitleEdit"), "/usr/local/bin", "/usr/bin"]
+
+
+def seconv_program(chosen=""):
+    """The seconv program: the one chosen in Subtext's settings, else one on PATH or where Subtitle Edit installs it,
+    else ""."""
+    return program("seconv", chosen, seconv_folders())
+
+
+def nocr_folders(seconv="", platform=None, env=None, home=None):
+    """The folders Subtitle Edit keeps its nOCR databases in, most likely first, for `platform`. Case matters on
+    Linux, and Subtitle Edit has named the folder both Ocr and OCR."""
+    platform, env, home = platform or sys.platform, os.environ if env is None else env, Path(home or Path.home())
+    if platform == "win32":
+        bases = [Path(env["AppData"]) / "Subtitle Edit"] if env.get("AppData") else []
+    elif platform == "darwin":
+        bases = [home / "Library" / "Application Support" / "Subtitle Edit", home / ".config" / "Subtitle Edit"]
+    else:
+        config = Path(env["XDG_CONFIG_HOME"]) if env.get("XDG_CONFIG_HOME") else home / ".config"
+        bases = [config / "Subtitle Edit", home / ".config" / "Subtitle Edit"]
+    if seconv:
+        # A copy of Subtitle Edit that keeps its data beside itself.
+        bases.append(Path(seconv).parent)
+    folders = []
+    for base in bases:
+        for name in ("Ocr", "OCR"):
+            if base / name not in folders:
+                folders.append(base / name)
+    return [str(folder) for folder in folders]
+
+
+def nocr_database(chosen="", seconv="", platform=None, env=None, home=None):
+    """The nOCR database to read with: the one chosen in Subtext's settings, else Latin.nocr in Subtitle Edit's data
+    folder, else ""."""
+    if chosen and Path(chosen).expanduser().is_file():
+        return str(Path(chosen).expanduser())
+    if chosen:
+        return ""
+    for folder in nocr_folders(seconv, platform, env, home):
+        if (Path(folder) / "Latin.nocr").is_file():
+            return str(Path(folder) / "Latin.nocr")
+    return ""
+
+
+def seconv_version(seconv):
+    """seconv's version, such as "5.5.0", or "". Version 5.5.0 prints nothing for --version when its output isn't a
+    terminal, so its --help-json, which names its version, is the second try."""
+    for arguments in (["--version"], ["--help-json"]):
+        try:
+            said = subprocess.run([seconv, *arguments], capture_output=True, text=True, timeout=20, **HIDDEN).stdout
+            if arguments[0] == "--help-json":
+                said = str(json.loads(said).get("version", ""))
+        except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+            continue
+        found = re.search(r"\d+(?:\.\d+)+", said)
+        if found:
+            return found.group(0)
+    return ""
+
+
 def tools(options, memory, host=None):
-    """{"ffmpeg", "ffprobe", "tesseract": paths or "", "version": Tesseract's version or "", "languages": its installed
-    languages}. These are kept in `memory` until the chosen Tesseract changes, as asking for them takes a moment."""
+    """{"ffmpeg", "ffprobe", "tesseract", "seconv": paths or "", "version": Tesseract's version or "", "languages": its
+    installed languages, "seconvVersion", "nocrDatabase": the nOCR database that would be read with or ""}. These are
+    kept in `memory` until the chosen Tesseract or seconv changes, as asking for them takes a moment."""
     tesseract = program("tesseract", options.get("tesseract", ""))
     key = ("tesseract", tesseract)
     if key not in memory:
@@ -79,11 +157,17 @@ def tools(options, memory, host=None):
             except (OSError, subprocess.SubprocessError):
                 pass
         memory[key] = {"languages": languages, "version": version}
+    seconv = seconv_program(options.get("seconv", ""))
+    key = ("seconv", seconv)
+    if key not in memory:
+        memory[key] = seconv_version(seconv) if seconv else ""
     # MediaFlo 1.14.7+ shares the FFmpeg it uses, which may be its own copy rather than one on PATH.
     shared = getattr(host, "tool", None)
     return {"ffmpeg": program("ffmpeg", options.get("ffmpeg") or (shared("ffmpeg") if shared else "")),
             "ffprobe": program("ffprobe", options.get("ffprobe") or (shared("ffprobe") if shared else "")),
-            "tesseract": tesseract, "defaultFolder": default_folder(), **memory[key]}
+            "tesseract": tesseract, "defaultFolder": default_folder(), **memory[("tesseract", tesseract)],
+            "seconv": seconv, "seconvVersion": memory[("seconv", seconv)],
+            "nocrDatabase": nocr_database(options.get("nocrDatabase", ""), seconv)}
 
 
 # Finding the picture subtitles in a video.
@@ -632,19 +716,54 @@ class Stops:
         self.own.set()
 
 
-def run_cancellable(command, cancelled, environment=None):
-    """A program's output, stopping it when `cancelled` is set."""
+def run_cancellable(command, cancelled, environment=None, on_line=None):
+    """A program's output, stopping it when `cancelled` is set. With `on_line`, each line the program prints is handed
+    to it as it comes."""
     process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                env=environment, **HIDDEN)
-    while True:
-        try:
-            output, errors = process.communicate(timeout=0.25)
-            break
-        except subprocess.TimeoutExpired:
-            if cancelled.is_set():
-                process.kill()
-                process.communicate()
-                raise Cancelled()
+    if on_line is None:
+        while True:
+            try:
+                output, errors = process.communicate(timeout=0.25)
+                break
+            except subprocess.TimeoutExpired:
+                if cancelled.is_set():
+                    process.kill()
+                    process.communicate()
+                    raise Cancelled()
+    else:
+        collected = {"out": [], "err": []}
+
+        def drain(stream, kept, hand):
+            for raw in iter(stream.readline, b""):
+                for line in raw.decode("utf-8", errors="replace").replace("\r", "\n").split("\n"):
+                    if line.strip():
+                        kept.append(line)
+                        if hand:
+                            hand(line)
+
+        readers = [threading.Thread(target=drain, args=(process.stdout, collected["out"], on_line), daemon=True),
+                   threading.Thread(target=drain, args=(process.stderr, collected["err"], None), daemon=True)]
+        for reader in readers:
+            reader.start()
+        while True:
+            try:
+                process.wait(timeout=0.25)
+                break
+            except subprocess.TimeoutExpired:
+                if cancelled.is_set():
+                    process.kill()
+                    process.wait()
+                    for reader in readers:
+                        reader.join(5)
+                    process.stdout.close()
+                    process.stderr.close()
+                    raise Cancelled()
+        for reader in readers:
+            reader.join(5)
+        process.stdout.close()
+        process.stderr.close()
+        output, errors = "\n".join(collected["out"]).encode(), "\n".join(collected["err"]).encode()
     if process.returncode != 0:
         message = errors.decode(errors="replace").strip().splitlines()
         raise RuntimeError(f"{Path(command[0]).stem} failed: {message[-1] if message else process.returncode}")
@@ -770,11 +889,101 @@ class Naming:
         return subtitle_path(video, language, forced, folder, name, captions, suffix)
 
 
+SRT_TIMES = re.compile(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)")
+NOCR_PROGRESS = re.compile(r"\bOCR\s+(\d+)\s*/\s*(\d+)")
+
+
+def parse_srt(text):
+    """[(start, end, text)] from an SRT file's text, in seconds, as cues() gives them."""
+    def seconds(hours, minutes, secs, fraction):
+        return int(hours) * 3600 + int(minutes) * 60 + int(secs) + int(fraction.ljust(3, "0")[:3]) / 1000
+
+    events, texts = [], []
+    for block in re.split(r"\n\s*\n", text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")):
+        lines = block.strip("\n").split("\n")
+        for number, line in enumerate(lines[:2]):
+            found = SRT_TIMES.search(line)
+            if found:
+                events.append({"start": seconds(*found.groups()[:4]), "end": seconds(*found.groups()[4:])})
+                texts.append("\n".join(part.strip() for part in lines[number + 1:] if part.strip()))
+                break
+    return cues(events, texts)
+
+
+def seconv_failure(command, seconv_output):
+    """Why seconv failed, in its own words. Run on a pipe it prints no error text, so the failed run is asked again for
+    its --json report, which does: this is quick, as the usual failures, such as a bad database, come before any
+    reading."""
+    try:
+        said = subprocess.run([*command, "--json"], capture_output=True, text=True, timeout=120, **HIDDEN).stdout
+        report = json.loads(said)
+        problems = list(report.get("errors") or []) or [entry.get("error") for entry in report.get("files") or []
+                                                         if entry.get("error")]
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        problems = []
+    return re.sub(r"\s+", " ", problems[0]).strip() if problems else seconv_output
+
+
+def read_nocr(path, index, kind, found, cancelled, host, status):
+    """The cues Subtitle Edit's nOCR reads in one track: the track is taken out of the video untouched, as a .sup for
+    Blu-ray or a one-track Matroska file for DVD (FFmpeg can't write a VobSub .idx and .sub, and seconv reads
+    VobSub from Matroska), then read by seconv. Returns [(start, end, text)]."""
+    with tempfile.TemporaryDirectory(prefix="subtext-") as folder:
+        work = Path(folder)
+        (work / "text").mkdir()
+        source = work / ("track.sup" if kind == "PGS" else "track.mkv")
+        run_cancellable([found["ffmpeg"], "-nostdin", "-v", "error", "-y", "-i", str(path), "-map", f"0:{index}",
+                         "-c", "copy", "-f", "sup" if kind == "PGS" else "matroska", str(source)], cancelled)
+        if not source.is_file() or source.stat().st_size == 0:
+            raise RuntimeError("That track has no subtitles to read.")
+        host.report(status, 0.1)
+
+        def progress(line):
+            seen = NOCR_PROGRESS.search(line)
+            if seen and int(seen.group(2)):
+                host.report(status, 0.1 + 0.9 * min(1, int(seen.group(1)) / int(seen.group(2))))
+
+        command = [found["seconv"], str(source), "subrip", "--ocr-engine:nocr", f"--ocr-db:{found['nocrDatabase']}",
+                   f"--output-folder:{work / 'text'}", "--overwrite"]
+        try:
+            run_cancellable(command, cancelled, on_line=progress)
+        except RuntimeError as error:
+            if cancelled.is_set():
+                raise Cancelled() from None
+            raise RuntimeError(f"seconv failed: {seconv_failure(command, str(error).split(': ', 1)[-1])}") from None
+        written = sorted((srt for srt in (work / "text").glob("*.srt")), key=lambda srt: (".forced." in srt.name, srt.name))
+        if not written:
+            return []
+        return parse_srt(written[0].read_text(encoding="utf-8-sig", errors="replace"))
+
+
+def save_srt(found_cues, path, language, save_in, naming, target, options):
+    """Writes the cues as the track's SRT file, named as `naming` says once the text has shown whether it is CC or
+    forced, and not over a file already there unless asked to. Returns the file's path."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(f".{target.name}.part")
+    temporary.write_text(render(found_cues), encoding="utf-8")
+    naming.check_text(temporary)
+    named = naming.path(path, language, save_in, options.get("name") or "")
+    if named != target and named.exists() and not options.get("overwrite"):
+        temporary.unlink(missing_ok=True)
+        raise RuntimeError(f"{named.name} is already there. Turn on Replace subtitles already there to replace it.")
+    os.replace(temporary, named)
+    return named
+
+
 def read_track(options, host):
     """Reads one picture subtitle track and writes its SRT. Returns {"srt", "cues", "language"}."""
     path, index, kind = Path(options["path"]), int(options["index"]), options.get("kind", "PGS")
     found = tools(options, host.memory, host)
-    if not found["tesseract"]:
+    nocr = options.get("ocrEngine") == "nocr"
+    if nocr and not found["seconv"]:
+        raise RuntimeError("Subtitle Edit's seconv was not found. Subtext's settings show how to install it.")
+    if nocr and not found["nocrDatabase"]:
+        chosen = options.get("nocrDatabase", "")
+        raise RuntimeError(f"The nOCR database {chosen} was not found. Choose a .nocr file in Subtext's settings." if chosen
+                           else "No nOCR database (Latin.nocr) was found. Subtext's settings show how to get one.")
+    if not nocr and not found["tesseract"]:
         raise RuntimeError("Tesseract was not found. Subtext's settings show how to install it.")
     if not found["ffmpeg"] or not found["ffprobe"]:
         raise RuntimeError("FFmpeg was not found. Install FFmpeg.")
@@ -786,7 +995,7 @@ def read_track(options, host):
         fallback = ocr_language(default) or "eng"
         if language == "und" and ocr_language(default):
             language = next(key for key, value in LANGUAGES.items() if value[1] == fallback)
-    installed = found["languages"]
+    installed = [] if nocr else found["languages"]
     if installed and fallback not in installed:
         fallback = "eng" if "eng" in installed else installed[0]
     reading = LANGUAGES.get(language, ("", ""))[1] or fallback
@@ -799,6 +1008,13 @@ def read_track(options, host):
         raise RuntimeError(f"{target.name} is already there. Turn on Replace subtitles already there to replace it.")
     cancelled = host.cancelled
     host.report(f"Taking the subtitles out of {path.name}", 0)
+    if nocr:
+        found_cues = read_nocr(path, index, kind, found, cancelled, host, f"Reading {path.name} with nOCR")
+        if not found_cues:
+            raise RuntimeError("No text could be read from that track.")
+        named = save_srt(found_cues, path, language, save_in, naming, target, options)
+        return {"srt": str(named), "cues": len(found_cues), "language": "nocr", "captions": naming.captions,
+                "forced": naming.forced, "guessed": naming.guessed, "pictures": ""}
     with tempfile.TemporaryDirectory(prefix="subtext-") as folder:
         if kind == "PGS":
             sup = Path(folder) / "track.sup"
@@ -848,17 +1064,12 @@ def read_track(options, host):
         if keep:
             shutil.rmtree(work, ignore_errors=True)
         raise RuntimeError("No text could be read from that track.")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(f".{target.name}.part")
-    temporary.write_text(render(found_cues), encoding="utf-8")
-    naming.check_text(temporary)
-    named = naming.path(path, language, save_in, options.get("name") or "")
-    if named != target and named.exists() and not options.get("overwrite"):
-        temporary.unlink(missing_ok=True)
+    try:
+        named = save_srt(found_cues, path, language, save_in, naming, target, options)
+    except BaseException:
         if keep:
             shutil.rmtree(work, ignore_errors=True)
-        raise RuntimeError(f"{named.name} is already there. Turn on Replace subtitles already there to replace it.")
-    os.replace(temporary, named)
+        raise
     index = keep_pictures(work, named, sourced, owners, pictures, root) if keep else None
     return {"srt": str(named), "cues": len(found_cues), "language": reading, "captions": naming.captions,
             "forced": naming.forced, "guessed": naming.guessed, "pictures": str(index) if index else ""}

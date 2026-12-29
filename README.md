@@ -9,7 +9,8 @@
 
 Subtext is a [MediaFlo](https://github.com/mjtappert/MediaFlo) plugin that turns picture subtitles 
 (PGS and VobSub) into SRT text subtitles, with optical character recognition (OCR) from
-[Tesseract](https://github.com/tesseract-ocr/tesseract).
+[Tesseract](https://github.com/tesseract-ocr/tesseract) or, as an option, from nOCR in
+[Subtitle Edit](https://github.com/SubtitleEdit/subtitleedit).
 
 It needs **MediaFlo 1.14.7 or later**. With MediaFlo 1.14.8 or later it can follow MediaFlo's subtitle settings,
 detection, and naming.
@@ -18,7 +19,8 @@ detection, and naming.
 
 1. In MediaFlo, open **Settings → Plugins → Install a plugin** and enter `mjtappert/Subtext`, or install the `.zip`
    from the latest [release](https://github.com/mjtappert/Subtext/releases).
-2. Install **Tesseract OCR** and the language data for the languages you read. The
+2. Install an OCR engine: **Tesseract OCR** (the default), or Subtitle Edit's **nOCR** (see [Reading with nOCR](#reading-with-nocr)).
+   For Tesseract, install it and the language data for the languages you read. The
    [Tesseract install guide](https://tesseract-ocr.github.io/tessdoc/Installation.html) covers every system, and
    Subtext's settings link to it (on Windows, to the installer page):
    - **Linux:** the `tesseract` (or `tesseract-ocr`) package, plus a language package for each language, such as
@@ -29,6 +31,33 @@ detection, and naming.
 
 Subtext finds Tesseract on your PATH or in its usual install folders, or you can choose it in Subtext's settings. It
 uses the FFmpeg that MediaFlo uses.
+
+### Reading with nOCR
+
+nOCR is Subtitle Edit's own pattern-matching OCR. Subtext runs it through `seconv`, Subtitle Edit 5's command-line
+converter. Tesseract stays the default; nothing changes unless you choose nOCR.
+
+1. Download **SeConv** for your system from the Subtitle Edit
+   [releases](https://github.com/SubtitleEdit/subtitleedit/releases) (`SeConv-Linux-x64.tar.gz`,
+   `SeConv-macOS-ARM64.zip`, `SeConv-Windows-x64.zip`, and so on) and unpack it. It is one self-contained program.
+2. Get an nOCR database. They aren't bundled. `Latin.nocr` is in Subtitle Edit's repository
+   ([`Ocr/Latin.nocr`](https://github.com/SubtitleEdit/subtitleedit/raw/main/Ocr/Latin.nocr)), and in Subtitle Edit's
+   data folder when the desktop app is installed: `%AppData%\Subtitle Edit\Ocr` on Windows,
+   `~/Library/Application Support/Subtitle Edit/Ocr` on macOS, and `~/.config/Subtitle Edit/Ocr` on Linux. Other
+   languages and scripts are downloaded in Subtitle Edit's own OCR window.
+3. In Subtext's settings, set **OCR engine** to **nOCR (Subtitle Edit)**. Subtext finds `seconv` on your PATH or in
+   Subtitle Edit's usual install folders (`%ProgramFiles%\Subtitle Edit`, `%LocalAppData%\Programs\Subtitle Edit`,
+   `/Applications/Subtitle Edit.app/Contents/MacOS`, `~/.local/bin`, `/opt/subtitleedit`), and `Latin.nocr` in the data
+   folders above, in an `Ocr` or `OCR` folder, or in one beside `seconv`. Otherwise use **Browse…** to choose each.
+   The settings say what was found and its version.
+
+`Latin.nocr` reads Latin-script languages (English, French, German, Spanish, and so on). For another script, choose
+that script's `.nocr` file. Tesseract's language setting doesn't apply to nOCR, and neither do picture cleanup, reading
+several pictures at once, or keeping pictures for Clean up subtitles: nOCR reads each track in Subtitle Edit. Files are
+named, tagged, and replaced exactly as with Tesseract, and **Clean up subtitles…** works on them as usual.
+
+Subtext takes each track out of its video without changing it, a `.sup` file for Blu-ray or a one-track Matroska file
+for DVD, and gives that to `seconv`, so it needs FFmpeg either way.
 
 ## Use
 
@@ -67,7 +96,7 @@ encodes. Subtext reads the tracks it chose, saves the SRTs as usual, and sends t
 subtitles, Subtext says so and keeps its own copies. Needs MediaFlo 1.16.0 or later.
 
 Subtext answers every video a plugin sends this way, so the plugin never keeps waiting: when a video can't be read,
-for example because Tesseract is missing or the video has no picture subtitles, or reading is stopped, it says so and
+for example because Tesseract (or `seconv`, with nOCR) is missing or the video has no picture subtitles, or reading is stopped, it says so and
 why, and when **Read them right away** is off, it says the video is waiting for you to start it in Subtext. Answers
 without subtitle files need MediaFlo 1.16.1 or later.
 
@@ -85,7 +114,7 @@ after a day.
 ### From another computer
 
 With MediaFlo 1.17.0 or later, **Remote MediaFlo** on another of your computers shows Subtext's list of videos with how
-each is going, and lets you add videos or a folder from this computer, choose which languages to read, change the
+each is going, and lets you add videos or a folder from this computer, choose which languages to read, switch the OCR engine, change the
 fallback language, where subtitles are saved, their CC and forced tags, and whether to replace files already there, then
 **Read subtitles**, remove videos, or clear the list. Older MediaFlo versions are unaffected.
 
@@ -95,8 +124,12 @@ Open Subtext's settings with the gear button, and use **Back to the videos** or 
 
 ![Subtext's settings](docs/screenshots/settings-light.png)
 
+- **OCR engine:** **Tesseract** (the default) or **nOCR (Subtitle Edit)**. The settings below follow the choice.
 - **Tesseract:** the Tesseract program, if Subtext doesn't find it, and the languages it has.
+- **Subtitle Edit's seconv** and **nOCR database** (with nOCR): the program and the `.nocr` file, if Subtext doesn't
+  find them, or if you want another database.
 - **When a track's language isn't installed or is unknown:** the language Tesseract reads those tracks with.
+  With nOCR it is not used, and tracks that don't say their language are named after MediaFlo's default.
   **Follow MediaFlo** uses MediaFlo's default subtitle language, which also names tracks that don't say their language.
 - **Replace subtitle files already there:** off by default, so Subtext never overwrites an existing SRT.
 - **Remember the queue:** on by default. Videos left in the queue come back the next time Subtext opens, with the
@@ -133,10 +166,15 @@ Under **Advanced** (click **Show advanced settings**), with a count of settings 
 - DVD backup folders (`VIDEO_TS`). DVD subtitles inside MKV or MP4 files work.
 - Text from real DVDs has had less testing than Blu-ray text.
 
+- nOCR is checked with `Latin.nocr` and Subtitle Edit 5.5.0 on Linux. Windows and macOS are untested.
+- With nOCR, a VobSub track read from a disc's VOB files may have no colour table, which Subtext's Tesseract path
+  guesses; nOCR's reading of those hasn't been checked.
+
 ## Credits
 
 Text is read with [Tesseract OCR](https://github.com/tesseract-ocr/tesseract), free software under the Apache License
-2.0. Tesseract is installed separately and is not included with Subtext.
+2.0, or with nOCR in [Subtitle Edit](https://github.com/SubtitleEdit/subtitleedit), free software under the MIT License.
+Neither is included with Subtext; they are installed separately.
 
 ## License
 
