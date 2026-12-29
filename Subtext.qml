@@ -34,7 +34,9 @@ Rectangle {
     // "tesseract" reads the pictures here with Tesseract; "nocr" hands each track to Subtitle Edit's seconv.
     readonly property string ocrEngine: saved.ocrEngine === "nocr" ? "nocr" : "tesseract"
     readonly property bool usesNocr: ocrEngine === "nocr"
-    readonly property bool engineReady: usesNocr ? (toolInfo.seconv || "") !== "" && (toolInfo.nocrDatabase || "") !== ""
+    // seconv reads with nOCR from Subtitle Edit 5 on; an older one, whose version says so, can't.
+    readonly property bool seconvTooOld: (toolInfo.seconvVersion || "") !== "" && parseInt(toolInfo.seconvVersion) < 5
+    readonly property bool engineReady: usesNocr ? (toolInfo.seconv || "") !== "" && !seconvTooOld && (toolInfo.nocrDatabase || "") !== ""
                                                  : toolInfo.tesseract !== ""
     // Reading settings in Advanced that differ from the defaults.
     readonly property int advancedChanges: ["prepUpscale", "prepCrop", "prepContrast", "prepInvert", "keepPictures"]
@@ -590,6 +592,8 @@ Rectangle {
             return { message: qsTr("Tesseract was not found. Subtext's settings show how to install it."), short: qsTr("Tesseract was not found.") }
         if (!toolInfo.seconv)
             return { message: qsTr("Subtitle Edit's seconv was not found. Subtext's settings show how to install it."), short: qsTr("seconv was not found.") }
+        if (seconvTooOld)
+            return { message: qsTr("nOCR needs seconv from Subtitle Edit 5 or later. Subtext's settings show where to get it."), short: qsTr("seconv is too old.") }
         return { message: qsTr("No nOCR database was found. Subtext's settings show how to get one."), short: qsTr("No nOCR database was found.") }
     }
 
@@ -1301,7 +1305,9 @@ Rectangle {
                         objectName: "seconvStatus"
                         Layout.fillWidth: true
                         visible: root.usesNocr && root.toolInfo.seconv !== ""
-                        text: root.toolInfo.seconvVersion ? qsTr("Found seconv from Subtitle Edit %1.").arg(root.toolInfo.seconvVersion)
+                        color: root.seconvTooOld ? theme.bad : theme.muted
+                        text: root.seconvTooOld ? qsTr("Found seconv from Subtitle Edit %1, which has no nOCR. Subtitle Edit 5 or later is needed.").arg(root.toolInfo.seconvVersion)
+                            : root.toolInfo.seconvVersion ? qsTr("Found seconv from Subtitle Edit %1.").arg(root.toolInfo.seconvVersion)
                                                           : qsTr("Found seconv.")
                     }
                     Labeled {
@@ -1347,7 +1353,7 @@ Rectangle {
                         linkColor: theme.accent
                         textFormat: Text.StyledText
                         text: (root.toolInfo.seconv ? "" : qsTr("seconv was not found. Install it, or choose it above.") + " ")
-                            + qsTr("seconv comes with Subtitle Edit 5: download SeConv for your system from %1, unpack it, and choose the seconv program. The nOCR database Latin.nocr is in the Ocr folder of Subtitle Edit's data folder if the desktop app is installed, or download it from %2.")
+                            + qsTr("seconv comes with Subtitle Edit 5 or later as a download of its own, about 40 MB; the Subtitle Edit app isn't needed. Download SeConv for your system from %1, unpack it, and choose the seconv program. The nOCR database Latin.nocr is in the Ocr folder of Subtitle Edit's data folder if the desktop app is installed, or download it from %2.")
                                 .arg("<a href='https://github.com/SubtitleEdit/subtitleedit/releases'>" + qsTr("Subtitle Edit releases") + "</a>")
                                 .arg("<a href='https://github.com/SubtitleEdit/subtitleedit/raw/main/Ocr/Latin.nocr'>Latin.nocr</a>")
                         onLinkActivated: link => Qt.openUrlExternally(link)

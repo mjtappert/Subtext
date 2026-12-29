@@ -3,7 +3,8 @@
 ## 0.5.0
 
 - **nOCR as an OCR engine.** Subtext's settings have a new **OCR engine** choice: Tesseract, as before, or Subtitle Edit's
-  nOCR, which Subtext runs through `seconv`, Subtitle Edit 5's command-line converter. Subtext finds `seconv` and
+  nOCR, which Subtext runs through `seconv`, the command-line converter of Subtitle Edit 5 or later. Only the SeConv
+  download is needed, about 40 MB, not the Subtitle Edit app, and an older `seconv` without nOCR is pointed out. Subtext finds `seconv` and
   `Latin.nocr` on its own where Subtitle Edit installs them, shows what it found with a link to Subtitle Edit's
   releases, and lets you choose another `seconv` or another `.nocr` database. Blu-ray and DVD tracks are saved, named,
   and replaced exactly as with Tesseract, and Stop works. Tesseract's language setting, picture cleanup, and kept

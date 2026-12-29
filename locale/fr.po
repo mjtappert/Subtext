@@ -659,9 +659,6 @@ msgstr "Aucun Latin.nocr n’a été trouvé dans le dossier de données de Subt
 msgid "seconv was not found. Install it, or choose it above."
 msgstr "seconv est introuvable. Installez-le, ou choisissez-le ci-dessus."
 
-msgid "seconv comes with Subtitle Edit 5: download SeConv for your system from %1, unpack it, and choose the seconv program. The nOCR database Latin.nocr is in the Ocr folder of Subtitle Edit's data folder if the desktop app is installed, or download it from %2."
-msgstr "seconv est fourni avec Subtitle Edit 5 : téléchargez SeConv pour votre système depuis %1, décompressez-le et choisissez le programme seconv. La base de données nOCR Latin.nocr se trouve dans le dossier Ocr du dossier de données de Subtitle Edit si l’application de bureau est installée, ou téléchargez-la depuis %2."
-
 msgid "Subtitle Edit releases"
 msgstr "versions de Subtitle Edit"
 
@@ -697,3 +694,15 @@ msgstr "seconv de Subtitle Edit ou sa base de données nOCR est introuvable sur 
 
 msgid "Tesseract or nOCR"
 msgstr "Tesseract ou nOCR"
+
+msgid "Found seconv from Subtitle Edit %1, which has no nOCR. Subtitle Edit 5 or later is needed."
+msgstr "seconv de Subtitle Edit %1 a été trouvé, mais il n’a pas nOCR. Il faut Subtitle Edit 5 ou plus récent."
+
+msgid "nOCR needs seconv from Subtitle Edit 5 or later. Subtext's settings show where to get it."
+msgstr "nOCR a besoin de seconv de Subtitle Edit 5 ou plus récent. Les réglages de Subtext indiquent où l’obtenir."
+
+msgid "seconv comes with Subtitle Edit 5 or later as a download of its own, about 40 MB; the Subtitle Edit app isn't needed. Download SeConv for your system from %1, unpack it, and choose the seconv program. The nOCR database Latin.nocr is in the Ocr folder of Subtitle Edit's data folder if the desktop app is installed, or download it from %2."
+msgstr "seconv est fourni avec Subtitle Edit 5 ou plus récent, dans un téléchargement à part d’environ 40 Mo ; l’application Subtitle Edit n’est pas nécessaire. Téléchargez SeConv pour votre système depuis %1, décompressez-le et choisissez le programme seconv. La base de données nOCR Latin.nocr se trouve dans le dossier Ocr du dossier de données de Subtitle Edit si l’application est installée, ou téléchargez-la depuis %2."
+
+msgid "seconv is too old."
+msgstr "seconv est trop ancien."

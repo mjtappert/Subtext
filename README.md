@@ -34,12 +34,14 @@ uses the FFmpeg that MediaFlo uses.
 
 ### Reading with nOCR
 
-nOCR is Subtitle Edit's own pattern-matching OCR. Subtext runs it through `seconv`, Subtitle Edit 5's command-line
-converter. Tesseract stays the default; nothing changes unless you choose nOCR.
+nOCR is Subtitle Edit's own pattern-matching OCR. Subtext runs it through `seconv`, the command-line converter of
+Subtitle Edit 5 or later (earlier versions have no nOCR on the command line). You don't need the Subtitle Edit app:
+`seconv` is a download of its own, about 40 MB. Tesseract stays the default; nothing changes unless you choose nOCR.
 
 1. Download **SeConv** for your system from the Subtitle Edit
    [releases](https://github.com/SubtitleEdit/subtitleedit/releases) (`SeConv-Linux-x64.tar.gz`,
-   `SeConv-macOS-ARM64.zip`, `SeConv-Windows-x64.zip`, and so on) and unpack it. It is one self-contained program.
+   `SeConv-macOS-ARM64.zip`, `SeConv-Windows-x64.zip`, and so on), not the full SubtitleEdit download, and unpack
+   it. It is one self-contained program; .NET doesn't need to be installed.
 2. Get an nOCR database. They aren't bundled. `Latin.nocr` is in Subtitle Edit's repository
    ([`Ocr/Latin.nocr`](https://github.com/SubtitleEdit/subtitleedit/raw/main/Ocr/Latin.nocr)), and in Subtitle Edit's
    data folder when the desktop app is installed: `%AppData%\Subtitle Edit\Ocr` on Windows,
@@ -173,7 +175,7 @@ Under **Advanced** (click **Show advanced settings**), with a count of settings 
 ## Credits
 
 Text is read with [Tesseract OCR](https://github.com/tesseract-ocr/tesseract), free software under the Apache License
-2.0, or with nOCR in [Subtitle Edit](https://github.com/SubtitleEdit/subtitleedit), free software under the MIT License.
+2.0, or with nOCR in [Subtitle Edit](https://github.com/SubtitleEdit/subtitleedit), free software under the MIT License (Subtitle Edit 5 and later).
 Neither is included with Subtext; they are installed separately.
 
 ## License
