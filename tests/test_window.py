@@ -95,7 +95,7 @@ class WindowTests(unittest.TestCase):
         QTest.qWait(80)
         titles = [item.property("title") for item in walk(self.top) if item.property("title") is not None
                   and item.property("description") is not None and item.isVisible()]
-        self.assertEqual(titles[:3], ["Reading", "Advanced", "Saving"])
+        self.assertEqual(titles[:4], ["Reading", "Your own training files", "Advanced", "Saving"])
         self.assertLessEqual(self.evaluate("settingsColumn.width"), 820)
 
     def test_a_progress_strip_shows_while_reading(self):

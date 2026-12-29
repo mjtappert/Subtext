@@ -31,16 +31,26 @@ Rectangle {
     readonly property var fixes: ["ocr", "spelling", "spaces", "extra_spaces", "line_breaks", "empty"]
     readonly property int ocrWorkers: Math.max(1, Math.min(4, parseInt(saved.ocrWorkers) || 1))
     readonly property bool keepPictures: saved.keepPictures !== false
-    // "tesseract" reads the pictures here with Tesseract; "nocr" hands each track to Subtitle Edit's seconv.
-    readonly property string ocrEngine: saved.ocrEngine === "nocr" ? "nocr" : "tesseract"
-    readonly property bool usesNocr: ocrEngine === "nocr"
+    // "tesseract" reads the pictures here with Tesseract; "nocr" hands each track to Subtitle Edit's seconv; "both" reads with
+    // Tesseract and asks nOCR about the lines Tesseract doubts.
+    readonly property string ocrEngine: saved.ocrEngine === "nocr" ? "nocr" : saved.ocrEngine === "both" ? "both" : "tesseract"
+    readonly property bool onlyNocr: ocrEngine === "nocr"
+    readonly property bool bothEngines: ocrEngine === "both"
+    // Whether nOCR / Tesseract take part in reading at all.
+    readonly property bool usesNocr: ocrEngine !== "tesseract"
+    readonly property bool usesTesseract: ocrEngine !== "nocr"
     // seconv reads with nOCR from Subtitle Edit 5 on; an older one, whose version says so, can't.
     readonly property bool seconvTooOld: (toolInfo.seconvVersion || "") !== "" && parseInt(toolInfo.seconvVersion) < 5
-    readonly property bool engineReady: usesNocr ? (toolInfo.seconv || "") !== "" && !seconvTooOld && (toolInfo.nocrDatabase || "") !== ""
-                                                 : toolInfo.tesseract !== ""
+    readonly property bool nocrReady: (toolInfo.seconv || "") !== "" && !seconvTooOld && (toolInfo.nocrDatabase || "") !== ""
+    // With both, Tesseract is what reading needs; nOCR is a second opinion that is skipped where it isn't installed.
+    readonly property bool engineReady: onlyNocr ? nocrReady : toolInfo.tesseract !== ""
+    // Lines worth a second look: how sure a word must be, and whether a dictionary counts.
+    readonly property int doubtLevel: Math.max(1, Math.min(100, parseInt(saved.doubtLevel) || 60))
+    readonly property bool dictionaryAvailable: (toolInfo.dictionaries || []).length > 0
     // Reading settings in Advanced that differ from the defaults.
-    readonly property int advancedChanges: ["prepUpscale", "prepCrop", "prepContrast", "prepInvert", "keepPictures"]
-        .filter(name => saved[name] === false).length + (ocrWorkers !== 1 ? 1 : 0)
+    readonly property int advancedChanges: ["prepUpscale", "prepCrop", "prepContrast", "prepInvert", "keepPictures", "doubtDictionary"]
+        .filter(name => saved[name] === false).length + (ocrWorkers !== 1 ? 1 : 0) + (doubtLevel !== 60 ? 1 : 0)
+        + ((saved.tessLanguages || "").trim() !== "" ? 1 : 0)
 
     // Installing nOCR from Subtitle Edit's GitHub, or from files the user downloaded.
     readonly property bool installing: action.running === true && ((action.name || "").indexOf("nocr-") === 0 || (action.name || "").indexOf("tess-") === 0)
@@ -92,10 +102,10 @@ Rectangle {
         for (const entry of tessdataInfo.languages || [])
             have[entry.code] = entry
         const rows = tessList.map(entry => ({ code: entry.code, name: entry.name, size: have[entry.code] ? have[entry.code].size : entry.size,
-                                              installed: have[entry.code] !== undefined }))
+                                              installed: have[entry.code] !== undefined, own: have[entry.code] !== undefined && have[entry.code].own === true }))
         for (const entry of tessdataInfo.languages || [])
             if (!tessList.some(listed => listed.code === entry.code))
-                rows.push({ code: entry.code, name: entry.name, size: entry.size, installed: true })
+                rows.push({ code: entry.code, name: entry.name, size: entry.size, installed: true, own: entry.own === true })
         const wanted = tessFilter.trim().toLowerCase()
         // Installed languages first; the sort is made stable by the place each row had.
         return rows.map((row, place) => Object.assign({ place: place }, row))
@@ -106,6 +116,11 @@ Rectangle {
     readonly property real tessPickedSize: tessRows.reduce((sum, row) => sum + (tessPicked[row.code] === true && !row.installed ? row.size : 0), 0)
 
     property bool showSettings: false
+    readonly property bool onVideos: !showSettings && !reviewing
+    // The review of doubtful lines, in place of the videos while open.
+    property bool reviewing: false
+    property var reviewTracks: []
+    property string reviewFirst: ""
     property var toolInfo: ({ ffmpeg: "", ffprobe: "", tesseract: "", languages: [], seconv: "", seconvVersion: "", nocrDatabase: "" })
     // Per track, keyed "path|index": {state: waiting, reading, done, failed, skipped; text; srt}.
     property var results: ({})
@@ -217,7 +232,7 @@ Rectangle {
 
     // The pictures kept for review go with the queue: once a video leaves it, nothing can show them.
     function forgetPictures(entries) {
-        const indexes = entries.map(entry => entry.pictures || "").filter(index => index !== "")
+        const indexes = entries.reduce((all, entry) => all.concat([entry.pictures || "", entry.reviewPictures || ""]), []).filter(index => index !== "")
         if (indexes.length > 0 && supported)
             host.queryAction("forget", { pictures: indexes })
     }
@@ -651,7 +666,7 @@ Rectangle {
 
     // What the chosen engine lacks, in a message and a short form for the list.
     function engineMissing() {
-        if (!usesNocr)
+        if (!onlyNocr)
             return { message: qsTr("Tesseract was not found. Subtext's settings show how to install it."), short: qsTr("Tesseract was not found.") }
         if (!toolInfo.seconv)
             return { message: qsTr("Subtitle Edit's seconv was not found. Subtext's settings show how to install it."), short: qsTr("seconv was not found.") }
@@ -673,7 +688,8 @@ Rectangle {
             path: entry.path, index: entry.index, kind: entry.kind, language: entry.language,
             forced: entry.forced, captions: entry.captions, title: entry.title || "",
             captionsTag: captionsTag, forcedTag: forcedTag,
-            overwrite: saved.overwrite === true, fallbackLanguage: usesNocr && canFollow ? "mediaflo" : fallbackLanguage,
+            overwrite: saved.overwrite === true, fallbackLanguage: onlyNocr && canFollow ? "mediaflo" : fallbackLanguage,
+            tessLanguages: (saved.tessLanguages || "").trim(), doubtLevel: doubtLevel, doubtDictionary: saved.doubtDictionary !== false,
             tesseract: saved.tesseract || "", ocrEngine: ocrEngine, seconv: saved.seconv || "",
             nocrDatabase: saved.nocrDatabase || "", saveTo: saved.saveTo === "beside" ? "beside" : "folder",
             folder: saved.outputFolder || "", name: entry.name,
@@ -902,6 +918,8 @@ Rectangle {
                 nocrDatabases = answer
                 nocrNote = { text: qsTr("%n nOCR databases are available. Choose one to download.", "", answer.length), level: "good" }
             }
+        } else if (asked === "nocr-remove-databases") {
+            refreshTools()
         } else if (asked === "nocr-check") {
             nocrNote = answer.newer
                 ? { text: qsTr("A newer SeConv is available: %1, and you have %2. Click Reinstall to update it.").arg(answer.latest).arg(answer.installed || "?"), level: "warning" }
@@ -934,9 +952,11 @@ Rectangle {
                     answer = JSON.parse(action.text)
                 } catch (error) {}
                 const earlier = results[key(entry.path, entry.index)] || {}
-                if (earlier.pictures && earlier.pictures !== answer.pictures)
-                    forgetPictures([earlier])
+                if ((earlier.pictures && earlier.pictures !== answer.pictures) || (earlier.reviewPictures && earlier.reviewPictures !== answer.reviewPictures))
+                    forgetPictures([{ pictures: earlier.pictures !== answer.pictures ? earlier.pictures : "",
+                                      reviewPictures: earlier.reviewPictures !== answer.reviewPictures ? earlier.reviewPictures : "" }])
                 setResult(entry.path, entry.index, { state: "done", srt: answer.srt || "", pictures: answer.pictures || "",
+                    reviewPictures: answer.reviewPictures || "", doubtful: answer.doubtful || 0, summary: answer.summary || "",
                     text: qsTr("%n lines", "", answer.cues || 0) + (answer.guessed && answer.captions ? " · " + qsTr("CC") : "")
                         + (answer.guessed && answer.forced ? " · " + qsTr("forced") : "") })
                 if (answer.srt)
@@ -955,7 +975,7 @@ Rectangle {
 
     function showInstallActivity() {
         if (installing && typeof host.setActivity === "function")
-            host.setActivity(action.text || (usesNocr ? qsTr("Installing nOCR") : qsTr("Installing Tesseract")), action.progress >= 0 ? action.progress : -1)
+            host.setActivity(action.text || ((action.name || "").indexOf("nocr-") === 0 ? qsTr("Installing nOCR") : qsTr("Installing Tesseract")), action.progress >= 0 ? action.progress : -1)
     }
 
     function showActivity() {
@@ -1024,6 +1044,81 @@ Rectangle {
     }
 
     readonly property int doneCount: Object.values(results).filter(entry => entry.state === "done" && entry.srt).length
+
+    // The tracks read with lines Subtext isn't sure of, for the review.
+    readonly property var doubtfulTracks: Object.keys(results).filter(name => results[name].state === "done" && results[name].srt && (results[name].doubtful || 0) > 0)
+        .map(name => ({ srt: results[name].srt, name: fileName(results[name].srt), doubtful: results[name].doubtful }))
+    readonly property int doubtfulTotal: doubtfulTracks.reduce((sum, track) => sum + track.doubtful, 0)
+
+    function openReview(srt) {
+        if (reading || doubtfulTracks.length === 0)
+            return
+        reviewTracks = doubtfulTracks
+        reviewFirst = srt || ""
+        showSettings = false
+        reviewing = true
+    }
+
+    // A review was saved: update the track's line, hand the file on, and let go of pictures kept only for the review.
+    function reviewSaved(srt, answer) {
+        const name = Object.keys(results).find(each => results[each].srt === srt)
+        if (!name)
+            return
+        const entry = Object.assign({}, results[name], { doubtful: answer.remaining || 0, summary: answer.summary || results[name].summary })
+        if ((answer.remaining || 0) === 0 && entry.reviewPictures) {
+            forgetPictures([{ reviewPictures: entry.reviewPictures }])
+            entry.reviewPictures = ""
+        }
+        const next = Object.assign({}, results)
+        next[name] = entry
+        results = next
+        // The file changed: MediaFlo marks it again, and a plugin that asked for it gets the corrected file.
+        host.badgeFiles([srt])
+        sendBack([{ path: name.slice(0, name.lastIndexOf("|")), state: "done", srt: srt }], false)
+    }
+
+    function addOwnLanguage() {
+        const chosen = host.chooseFile(qsTr("Choose your Tesseract language data (a .traineddata file)"), "~")
+        if (chosen)
+            startTess("tess-install-own", { files: [chosen] })
+    }
+
+    function addOwnDatabase() {
+        const chosen = host.chooseFile(qsTr("Choose your nOCR database (a .nocr file)"), "~")
+        if (chosen)
+            startNocr("nocr-install-own", { files: [chosen] })
+    }
+
+    function removeDatabase(entry) {
+        if (entry.inUse && saved.nocrDatabase)
+            saveSetting("nocrDatabase", "")
+        startNocr("nocr-remove-databases", { names: [entry.name] })
+    }
+
+    property var tessLanguagesNote: ({ text: "", level: "good" })
+
+    // Checks the "Tesseract languages" setting against what is installed before keeping it.
+    function setTessLanguages(text) {
+        text = text.trim()
+        if (text === "") {
+            tessLanguagesNote = { text: "", level: "good" }
+            if ((saved.tessLanguages || "") !== "")
+                saveSetting("tessLanguages", "")
+            return true
+        }
+        let answer = {}
+        try {
+            answer = JSON.parse(host.queryAction("languages-check", { text: text, tesseract: saved.tesseract || "" }))
+        } catch (error) {}
+        if ((answer.problems || []).length > 0 || !answer.rules) {
+            tessLanguagesNote = { text: (answer.problems || []).join(" ") || qsTr("Subtext couldn't check those names. Try again in a moment."), level: "bad" }
+            return false
+        }
+        tessLanguagesNote = { text: Object.keys(answer.rules).map(language => qsTr("Tracks read as %1 use %2.").arg(language).arg(answer.rules[language])).join(" "), level: "good" }
+        if (text !== (saved.tessLanguages || ""))
+            saveSetting("tessLanguages", text)
+        return true
+    }
 
     function pillLevel(state) {
         return state === "done" ? "good" : state === "failed" ? "bad" : state === "reading" ? "info"
@@ -1094,7 +1189,8 @@ Rectangle {
             items: inputs.slice(0, 500).map(row => remoteItem(row)),
             settings: languages.concat([
                 { key: "ocrEngine", type: "choice", label: qsTr("OCR engine"), value: ocrEngine,
-                  options: [{ value: "tesseract", label: qsTr("Tesseract") }, { value: "nocr", label: qsTr("nOCR (Subtitle Edit)") }] },
+                  options: [{ value: "tesseract", label: qsTr("Tesseract") }, { value: "nocr", label: qsTr("nOCR (Subtitle Edit)") },
+                            { value: "both", label: qsTr("Both (Tesseract, then nOCR for doubtful lines)") }] },
                 { key: "fallbackLanguage", type: "choice", label: qsTr("When a track's language isn't installed or is unknown"),
                   value: fallbackCodes.indexOf(fallbackLanguage) >= 0 ? fallbackLanguage : fallbackCodes[0],
                   options: fallbackCodes.map(code => ({ value: code, label: code !== "mediaflo" ? code
@@ -1156,7 +1252,7 @@ Rectangle {
             if (reading || scanning || chosenJobs.length === 0)
                 return qsTr("Choose videos with Blu-ray or DVD subtitles to read first.")
             if (!engineReady)
-                return usesNocr ? qsTr("Subtitle Edit's seconv or its nOCR database was not found on this computer. Subtext's settings show how to install them.")
+                return onlyNocr ? qsTr("Subtitle Edit's seconv or its nOCR database was not found on this computer. Subtext's settings show how to install them.")
                                 : qsTr("Tesseract was not found on this computer. Subtext's settings show how to install it.")
             start()
             if (!reading)
@@ -1191,7 +1287,7 @@ Rectangle {
     DropArea {
         id: dropArea
         anchors.fill: parent
-        enabled: root.supported && !root.reading && !root.showSettings
+        enabled: root.supported && !root.reading && root.onVideos
         onDropped: drop => {
             if (root.host.queueFiles(drop.urls))
                 drop.accept(Qt.CopyAction)
@@ -1282,6 +1378,7 @@ Rectangle {
                 objectName: "subtextSettings"
                 iconName: "settings"
                 primary: root.showSettings
+                enabled: !root.reviewing
                 tip: root.showSettings ? qsTr("Back to the videos") : qsTr("Settings")
                 onClicked: root.showSettings = !root.showSettings
             }
@@ -1434,7 +1531,7 @@ Rectangle {
         }
         Shortcut {
             sequences: ["Ctrl+Return", "Ctrl+Enter"]
-            enabled: root.supported && !root.showSettings && !root.reading && !root.scanning && root.chosenJobs.length > 0
+            enabled: root.supported && root.onVideos && !root.reading && !root.scanning && root.chosenJobs.length > 0
             onActivated: root.start()
         }
 
@@ -1515,25 +1612,30 @@ Rectangle {
                 Card {
                     Layout.fillWidth: true
                     title: qsTr("Reading")
-                    description: root.usesNocr
+                    description: root.onlyNocr
                         ? qsTr("Subtext needs Subtitle Edit's seconv and an nOCR database to read pictures.")
-                        : qsTr("Subtext needs Tesseract OCR and the language data for each language it reads.")
+                        : root.bothEngines
+                            ? qsTr("Subtext reads with Tesseract and asks nOCR about the lines Tesseract isn't sure of. It needs Tesseract, and uses nOCR when it is installed.")
+                            : qsTr("Subtext needs Tesseract OCR and the language data for each language it reads.")
                     Labeled {
                         Layout.fillWidth: true
                         label: qsTr("OCR engine")
                         FormSelect {
                             objectName: "ocrEngine"
                             model: [{ text: qsTr("Tesseract (default)"), value: "tesseract" },
-                                    { text: qsTr("nOCR (Subtitle Edit)"), value: "nocr" }]
-                            currentIndex: root.usesNocr ? 1 : 0
+                                    { text: qsTr("nOCR (Subtitle Edit)"), value: "nocr" },
+                                    { text: qsTr("Both (Tesseract, then nOCR for doubtful lines)"), value: "both" }]
+                            currentIndex: root.onlyNocr ? 1 : root.bothEngines ? 2 : 0
                             onActivated: root.saveSetting("ocrEngine", currentValue)
                         }
                     }
                     Hint {
                         Layout.fillWidth: true
-                        text: root.usesNocr
+                        text: root.onlyNocr
                             ? qsTr("nOCR matches each letter's shape against a database from Subtitle Edit. There is no language data to install, and the database decides which scripts it can read.")
-                            : qsTr("Tesseract reads the pictures with language data. Choose nOCR to read with Subtitle Edit instead.")
+                            : root.bothEngines
+                                ? qsTr("Tesseract reads every line and says how sure it is of each word. Lines with an unsure word, or a word not in the dictionary, are also read by nOCR, and Subtext keeps the reading with fewer words not in the dictionary (Tesseract's when they tie). Lines still in doubt can be reviewed. Without nOCR installed, it reads with Tesseract alone.")
+                                : qsTr("Tesseract reads the pictures with language data. Choose nOCR to read with Subtitle Edit instead, or both to have nOCR check the lines Tesseract is unsure of.")
                     }
                     // One click to get SeConv and a database from Subtitle Edit; or install what was downloaded already.
                     ColumnLayout {
@@ -1545,7 +1647,7 @@ Rectangle {
                         Hint {
                             objectName: "nocrHelp"
                             Layout.fillWidth: true
-                            visible: !root.engineReady
+                            visible: !root.nocrReady
                             color: theme.text
                             linkColor: theme.accent
                             textFormat: Text.RichText
@@ -1559,7 +1661,7 @@ Rectangle {
                         Hint {
                             objectName: "seconvUnsupported"
                             Layout.fillWidth: true
-                            visible: !root.engineReady && (root.toolInfo.seconvAssetProblem || "") !== ""
+                            visible: !root.nocrReady && (root.toolInfo.seconvAssetProblem || "") !== ""
                             color: theme.bad
                             text: root.toolInfo.seconvAssetProblem || ""
                         }
@@ -1568,7 +1670,7 @@ Rectangle {
                             spacing: 8
                             ActionButton {
                                 objectName: "nocrInstallButton"
-                                visible: !root.engineReady
+                                visible: !root.nocrReady
                                 text: qsTr("Download and install nOCR")
                                 iconName: "import"
                                 primary: true
@@ -1577,7 +1679,7 @@ Rectangle {
                             }
                             ActionButton {
                                 objectName: "nocrCheckButton"
-                                visible: root.engineReady
+                                visible: root.nocrReady
                                 text: qsTr("Check for update")
                                 iconName: "refresh"
                                 enabled: !root.action.running && root.supported && (root.installedHere.seconv || "") !== ""
@@ -1585,7 +1687,7 @@ Rectangle {
                             }
                             ActionButton {
                                 objectName: "nocrReinstallButton"
-                                visible: root.engineReady
+                                visible: root.nocrReady
                                 text: qsTr("Reinstall")
                                 iconName: "import"
                                 enabled: !root.action.running && root.supported && (root.toolInfo.seconvAsset || "") !== ""
@@ -1635,7 +1737,7 @@ Rectangle {
                             }
                             ActionButton {
                                 objectName: "nocrGetDatabaseButton"
-                                visible: root.engineReady && (root.installedHere.databases || []).indexOf(root.databaseFile) < 0
+                                visible: root.nocrReady && (root.installedHere.databases || []).indexOf(root.databaseFile) < 0
                                 text: qsTr("Download %1").arg(root.databaseFile)
                                 iconName: "import"
                                 enabled: !root.action.running && root.supported
@@ -1679,7 +1781,7 @@ Rectangle {
                         Hint {
                             objectName: "nocrReady"
                             Layout.fillWidth: true
-                            visible: root.engineReady && !root.installing
+                            visible: root.nocrReady && !root.installing
                             color: theme.good
                             text: (root.toolInfo.seconvVersion ? qsTr("Installed: SeConv %1 and %2.").arg(root.toolInfo.seconvVersion).arg(root.fileName(root.toolInfo.nocrDatabase))
                                                                : qsTr("Installed: SeConv and %1.").arg(root.fileName(root.toolInfo.nocrDatabase)))
@@ -1696,7 +1798,7 @@ Rectangle {
                         Hint {
                             objectName: "nocrManual"
                             Layout.fillWidth: true
-                            visible: !root.engineReady
+                            visible: !root.nocrReady
                             linkColor: theme.accent
                             textFormat: Text.StyledText
                             text: qsTr("Or download them yourself: on the %1 page, under Assets, download <b>%2</b>; on the %3 page, download <b>%4</b>. Then click Install from downloaded files. Subtext also finds them in your Downloads folder.")
@@ -1717,7 +1819,7 @@ Rectangle {
                     ColumnLayout {
                         objectName: "tesseractInstall"
                         Layout.fillWidth: true
-                        visible: !root.usesNocr
+                        visible: root.usesTesseract
                         spacing: 8
 
                         Hint {
@@ -1950,8 +2052,8 @@ Rectangle {
                                                 font.pixelSize: 12
                                             }
                                             Text {
-                                                Layout.preferredWidth: 64
-                                                text: languageRow.modelData.installed ? qsTr("Installed") : ""
+                                                Layout.preferredWidth: 70
+                                                text: languageRow.modelData.own ? qsTr("Your own") : languageRow.modelData.installed ? qsTr("Installed") : ""
                                                 color: theme.good
                                                 font.pixelSize: 12
                                             }
@@ -2062,7 +2164,7 @@ Rectangle {
                         }
                     }
                     Labeled {
-                        visible: !root.usesNocr
+                        visible: root.usesTesseract
                         Layout.fillWidth: true
                         label: qsTr("Tesseract")
                         RowLayout {
@@ -2150,7 +2252,7 @@ Rectangle {
                         objectName: "nocrDatabaseNote"
                         Layout.fillWidth: true
                         visible: root.usesNocr
-                        color: root.usesNocr && root.toolInfo.nocrDatabase === "" ? theme.bad : theme.muted
+                        color: root.usesNocr && root.toolInfo.nocrDatabase === "" ? (root.bothEngines ? theme.warning : theme.bad) : theme.muted
                         text: root.toolInfo.nocrDatabase !== ""
                             ? qsTr("Reading with %1. Latin.nocr reads Latin-script languages, such as English, French, and German. Choose another .nocr file for another script.").arg(root.toolInfo.nocrDatabase)
                             : root.saved.nocrDatabase ? qsTr("That nOCR database file was not found.")
@@ -2160,7 +2262,7 @@ Rectangle {
                         label: qsTr("When a track's language isn't installed or is unknown")
                         FormSelect {
                             objectName: "fallbackLanguage"
-                            enabled: !root.usesNocr
+                            enabled: root.usesTesseract
                             readonly property var codes: (root.canFollow ? ["mediaflo"] : [])
                                 .concat(root.toolInfo.languages.length > 0 ? root.toolInfo.languages : ["eng"])
                             model: codes.map(code => ({
@@ -2175,7 +2277,7 @@ Rectangle {
                     Hint {
                         objectName: "nocrLanguageNote"
                         Layout.fillWidth: true
-                        visible: root.usesNocr
+                        visible: root.onlyNocr
                         text: qsTr("Not used with nOCR, which reads with one database whatever the language. A track that doesn't say its language is named after MediaFlo's default language, if one is set.")
                     }
                     FormSwitch {
@@ -2216,6 +2318,143 @@ Rectangle {
                 }
 
                 Card {
+                    objectName: "ownTraining"
+                    Layout.fillWidth: true
+                    title: qsTr("Your own training files")
+                    description: qsTr("Language data or databases you trained yourself, or got from someone who did. Subtext copies them into its own folder and reads with them as they are.")
+                    Hint {
+                        objectName: "ownTrainingHelp"
+                        Layout.fillWidth: true
+                        linkColor: theme.accent
+                        textFormat: Text.StyledText
+                        text: qsTr("nOCR databases are trained in Subtitle Edit's desktop app (Tools → OCR with nOCR, where you teach it letters), and Tesseract models with Tesseract's training tools (%1). Subtext doesn't train or change them: it uses them as they are.")
+                            .arg("<a href='https://tesseract-ocr.github.io/tessdoc/tess5/TrainingTesseract-5.html'>" + qsTr("how to train Tesseract 5") + "</a>")
+                        onLinkActivated: link => Qt.openUrlExternally(link)
+                        HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                    }
+
+                    // Tesseract: .traineddata files.
+                    ColumnLayout {
+                        objectName: "ownTesseract"
+                        Layout.fillWidth: true
+                        visible: root.usesTesseract
+                        spacing: 8
+                        GroupHeading { text: qsTr("Tesseract language data") }
+                        ActionButton {
+                            objectName: "ownLanguageAdd"
+                            text: qsTr("Add your own language data…")
+                            iconName: "add"
+                            enabled: !root.action.running && root.supported
+                            onClicked: root.addOwnLanguage()
+                        }
+                        Repeater {
+                            model: (root.tessdataInfo.languages || []).filter(entry => entry.own === true)
+                            delegate: RowLayout {
+                                id: ownLanguage
+                                required property var modelData
+                                objectName: "ownLanguage_" + modelData.code
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: ownLanguage.modelData.code
+                                    color: theme.text
+                                    font.pixelSize: 12
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    text: root.sizeText(ownLanguage.modelData.size)
+                                    color: theme.muted
+                                    font.pixelSize: 12
+                                }
+                                StatusPill {
+                                    level: "info"
+                                    label: qsTr("Your own")
+                                }
+                                ActionButton {
+                                    Layout.preferredHeight: 28
+                                    text: qsTr("Remove")
+                                    iconName: "trash"
+                                    enabled: !root.action.running && root.supported
+                                    Accessible.name: qsTr("Remove %1").arg(ownLanguage.modelData.code)
+                                    onClicked: root.startTess("tess-remove-languages", { languages: [ownLanguage.modelData.code] })
+                                }
+                            }
+                        }
+                        Hint {
+                            Layout.fillWidth: true
+                            text: qsTr("Choose a .traineddata file, such as a model fine-tuned from eng and named eng_custom. It shows under Languages… as Your own. To read with it, pick it under \"When a track's language isn't installed or is unknown\", or, under Advanced, write it in Tesseract languages, such as eng+eng_custom. Add one file at a time.")
+                        }
+                    }
+
+                    // nOCR: .nocr files.
+                    ColumnLayout {
+                        objectName: "ownNocr"
+                        Layout.fillWidth: true
+                        visible: root.usesNocr
+                        spacing: 8
+                        GroupHeading { text: qsTr("nOCR databases") }
+                        ActionButton {
+                            objectName: "ownDatabaseAdd"
+                            text: qsTr("Add your own nOCR database…")
+                            iconName: "add"
+                            enabled: !root.action.running && root.supported
+                            onClicked: root.addOwnDatabase()
+                        }
+                        Repeater {
+                            model: root.toolInfo.databases || []
+                            delegate: RowLayout {
+                                id: databaseRow
+                                required property var modelData
+                                objectName: "database_" + modelData.name
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: databaseRow.modelData.name
+                                    color: theme.text
+                                    font.pixelSize: 12
+                                    elide: Text.ElideRight
+                                }
+                                StatusPill {
+                                    level: databaseRow.modelData.own ? "info" : "muted"
+                                    label: databaseRow.modelData.own ? qsTr("Your own") : qsTr("From Subtitle Edit")
+                                }
+                                Text {
+                                    visible: databaseRow.modelData.inUse
+                                    text: qsTr("In use")
+                                    color: theme.good
+                                    font.pixelSize: 12
+                                }
+                                ActionButton {
+                                    objectName: "databaseUse"
+                                    Layout.preferredHeight: 28
+                                    visible: !databaseRow.modelData.inUse
+                                    text: qsTr("Use")
+                                    iconName: "check"
+                                    Accessible.name: qsTr("Read with %1").arg(databaseRow.modelData.name)
+                                    onClicked: root.saveSetting("nocrDatabase", databaseRow.modelData.path)
+                                }
+                                ActionButton {
+                                    objectName: "databaseRemove"
+                                    Layout.preferredHeight: 28
+                                    visible: databaseRow.modelData.own
+                                    text: qsTr("Remove")
+                                    iconName: "trash"
+                                    enabled: !root.action.running && root.supported
+                                    Accessible.name: qsTr("Remove %1").arg(databaseRow.modelData.name)
+                                    onClicked: root.removeDatabase(databaseRow.modelData)
+                                }
+                            }
+                        }
+                        Hint {
+                            Layout.fillWidth: true
+                            text: qsTr("Choose a .nocr file, such as one trained in Subtitle Edit. It is listed here as Your own; click Use to read with it. A file named like one Subtitle Edit ships, such as Latin.nocr, isn't replaced: rename yours first. Add one file at a time.")
+                        }
+                    }
+                }
+
+                Card {
                     id: advancedCard
                     objectName: "advancedCard"
                     Layout.fillWidth: true
@@ -2242,14 +2481,14 @@ Rectangle {
                     Hint {
                         objectName: "nocrAdvancedNote"
                         Layout.fillWidth: true
-                        visible: root.usesNocr && root.saved.advancedReading === true
+                        visible: root.onlyNocr && root.saved.advancedReading === true
                         text: qsTr("nOCR reads each track in Subtitle Edit, so picture cleanup, reading several pictures at once, and keeping pictures for Clean up subtitles don't apply to it.")
                     }
 
                     GridLayout {
                         objectName: "advancedReadingSettings"
                         Layout.fillWidth: true
-                        enabled: !root.usesNocr
+                        enabled: root.usesTesseract
                         visible: root.saved.advancedReading === true
                         columns: width >= 600 ? 2 : 1
                         columnSpacing: 24
@@ -2295,7 +2534,7 @@ Rectangle {
                                 enabled: root.advancedChanges > 0
                                 onClicked: {
                                     const next = Object.assign({}, root.saved)
-                                    for (const name of ["prepUpscale", "prepCrop", "prepContrast", "prepInvert", "keepPictures", "ocrWorkers"])
+                                    for (const name of ["prepUpscale", "prepCrop", "prepContrast", "prepInvert", "keepPictures", "ocrWorkers", "doubtLevel", "doubtDictionary", "tessLanguages"])
                                         delete next[name]
                                     root.host.savePluginSettings(next)
                                 }
@@ -2336,6 +2575,66 @@ Rectangle {
                                     ? qsTr("Clean up subtitles shows the picture each subtitle was read from, to check the text against. They're deleted when their video leaves the queue.")
                                     : qsTr("Needs a newer MediaFlo to show them in Clean up subtitles. They're deleted when their video leaves the queue.")
                             }
+                        }
+                    }
+
+                    ColumnLayout {
+                        objectName: "advancedDoubtful"
+                        Layout.fillWidth: true
+                        visible: root.saved.advancedReading === true && root.usesTesseract
+                        spacing: 6
+                        GroupHeading { text: qsTr("Doubtful lines") }
+                        Hint {
+                            Layout.fillWidth: true
+                            text: qsTr("A line is doubtful when Tesseract is unsure of one of its words, or a word isn't in the dictionary (names, numbers, and capitalised words are left out). Doubtful lines can be reviewed, and with Both, nOCR reads them too.")
+                        }
+                        Labeled {
+                            Layout.fillWidth: true
+                            label: qsTr("A word Tesseract is less sure of than this makes the line doubtful")
+                            FormSelect {
+                                objectName: "doubtLevel"
+                                readonly property var levels: [40, 50, 60, 70, 80, 90].concat([40, 50, 60, 70, 80, 90].indexOf(root.doubtLevel) < 0 ? [root.doubtLevel] : []).sort((a, b) => a - b)
+                                model: levels.map(level => ({ text: level === 60 ? qsTr("%1% (default)").arg(level) : qsTr("%1%").arg(level), value: level }))
+                                currentIndex: Math.max(0, levels.indexOf(root.doubtLevel))
+                                onActivated: root.saveSetting("doubtLevel", currentValue)
+                            }
+                        }
+                        Hint {
+                            Layout.fillWidth: true
+                            text: qsTr("A line whose words average less than 15 points above that is doubtful too.")
+                        }
+                        FormSwitch {
+                            objectName: "doubtDictionary"
+                            Layout.fillWidth: true
+                            text: qsTr("Count words missing from the dictionary")
+                            checked: root.saved.doubtDictionary !== false
+                            onToggled: root.saveSetting("doubtDictionary", checked)
+                        }
+                        Hint {
+                            objectName: "dictionaryNote"
+                            Layout.fillWidth: true
+                            text: root.dictionaryAvailable
+                                ? qsTr("Uses MediaFlo's spelling dictionary for the language being read, when it has one.")
+                                : qsTr("The spelling dictionary isn't available here, so only Tesseract's confidence counts. With Both, nOCR then never replaces Tesseract's reading.")
+                        }
+                        GroupHeading { text: qsTr("Tesseract languages") }
+                        Hint {
+                            Layout.fillWidth: true
+                            text: qsTr("Leave empty to read each track with its own language. To read with your own language data, write names joined with + as Tesseract does, such as eng+eng_custom. Each entry is used for the language its first name starts with (eng_custom is for eng), or write the language first: eng=mine.")
+                        }
+                        FormTextField {
+                            objectName: "tessLanguages"
+                            Layout.fillWidth: true
+                            text: root.saved.tessLanguages || ""
+                            placeholderText: qsTr("Automatic")
+                            onEditingFinished: root.setTessLanguages(text)
+                        }
+                        Hint {
+                            objectName: "tessLanguagesNote"
+                            Layout.fillWidth: true
+                            visible: root.tessLanguagesNote.text !== ""
+                            color: root.tessLanguagesNote.level === "bad" ? theme.bad : theme.good
+                            text: root.tessLanguagesNote.text
                         }
                     }
                 }
@@ -2548,7 +2847,7 @@ Rectangle {
 
         // Older MediaFlo: no worker actions.
         EmptyState {
-            visible: !root.showSettings && !root.supported
+            visible: root.onVideos && !root.supported
             Layout.fillWidth: true
             Layout.fillHeight: true
             iconName: "warning"
@@ -2559,7 +2858,7 @@ Rectangle {
         // The videos, empty.
         EmptyState {
             objectName: "subtextEmpty"
-            visible: !root.showSettings && root.supported && root.inputs.length === 0
+            visible: root.onVideos && root.supported && root.inputs.length === 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.margins: 16
@@ -2577,7 +2876,7 @@ Rectangle {
         RowLayout {
             id: queueBar
             objectName: "subtextQueueBar"
-            visible: !root.showSettings && root.supported && root.inputs.length > 0
+            visible: root.onVideos && root.supported && root.inputs.length > 0
             Layout.fillWidth: true
             Layout.topMargin: 10
             Layout.leftMargin: 16
@@ -2663,11 +2962,26 @@ Rectangle {
             }
         }
 
+        // The lines Subtext isn't sure of, in place of the videos.
+        Review {
+            id: reviewPanel
+            objectName: "subtextReviewView"
+            visible: root.reviewing && root.supported
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            host: root.host
+            tracks: root.reviewTracks
+            first: root.reviewFirst
+            active: visible
+            onClosed: root.reviewing = false
+            onSaved: (srt, answer) => root.reviewSaved(srt, answer)
+        }
+
         // The videos and their picture subtitle tracks.
         ListView {
             id: videoList
             objectName: "subtextVideos"
-            visible: !root.showSettings && root.supported && root.inputs.length > 0
+            visible: root.onVideos && root.supported && root.inputs.length > 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.topMargin: 8
@@ -2797,7 +3111,7 @@ Rectangle {
                     Repeater {
                         model: videoCard.tracks
                         // Only the tracks being or already read are listed, with how they went; the picker chooses.
-                        delegate: RowLayout {
+                        delegate: ColumnLayout {
                             id: trackRow
                             required property var modelData
                             readonly property string trackKey: root.key(videoCard.modelData.path, modelData.index)
@@ -2805,21 +3119,48 @@ Rectangle {
                             visible: result.state !== ""
                             Layout.fillWidth: true
                             Layout.leftMargin: 4
-                            spacing: 8
-                            Text {
+                            spacing: 4
+                            RowLayout {
                                 Layout.fillWidth: true
-                                text: root.trackText(trackRow.modelData)
-                                color: theme.text
-                                font.pixelSize: 12
-                                elide: Text.ElideRight
+                                spacing: 8
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: root.trackText(trackRow.modelData)
+                                    color: theme.text
+                                    font.pixelSize: 12
+                                    elide: Text.ElideRight
+                                }
+                                StatusPill {
+                                    visible: label !== ""
+                                    label: root.pillText(trackRow.result)
+                                    level: root.pillLevel(trackRow.result.state)
+                                    ToolTip.visible: trackRow.result.state === "failed" && pillMouse.containsMouse
+                                    ToolTip.text: trackRow.result.text
+                                    MouseArea { id: pillMouse; anchors.fill: parent; hoverEnabled: true }
+                                }
                             }
-                            StatusPill {
-                                visible: label !== ""
-                                label: root.pillText(trackRow.result)
-                                level: root.pillLevel(trackRow.result.state)
-                                ToolTip.visible: trackRow.result.state === "failed" && pillMouse.containsMouse
-                                ToolTip.text: trackRow.result.text
-                                MouseArea { id: pillMouse; anchors.fill: parent; hoverEnabled: true }
+                            // How the track was read, and the way into reviewing its doubtful lines.
+                            RowLayout {
+                                objectName: "subtextTrackSummary"
+                                visible: trackRow.result.state === "done" && (trackRow.result.summary || "") !== ""
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: trackRow.result.summary || ""
+                                    color: theme.muted
+                                    font.pixelSize: 11
+                                    wrapMode: Text.WordWrap
+                                }
+                                ActionButton {
+                                    objectName: "subtextTrackReview"
+                                    visible: (trackRow.result.doubtful || 0) > 0
+                                    Layout.preferredHeight: 28
+                                    text: qsTr("Review %n doubtful lines", "", trackRow.result.doubtful || 0)
+                                    iconName: "edit"
+                                    enabled: !root.reading
+                                    onClicked: root.openReview(trackRow.result.srt)
+                                }
                             }
                         }
                     }
@@ -2834,7 +3175,7 @@ Rectangle {
             Layout.fillWidth: true
             implicitHeight: footerRow.implicitHeight + 20
             color: theme.panel
-            visible: !root.showSettings && root.supported
+            visible: root.onVideos && root.supported
             Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: theme.border }
             RowLayout {
                 id: footerRow
@@ -2842,7 +3183,8 @@ Rectangle {
                 spacing: 10
                 // Labels stay while every button fits with its label and room is left for the summary.
                 readonly property real labelledWidth: (addButton.visible ? addButton.labelledWidth + spacing : 0)
-                    + openFolderButton.labelledWidth + reviewButton.labelledWidth + startButton.labelledWidth + 2 * spacing
+                    + openFolderButton.labelledWidth + (doubtfulButton.visible ? doubtfulButton.labelledWidth + spacing : 0)
+                    + reviewButton.labelledWidth + startButton.labelledWidth + 2 * spacing
                 readonly property bool roomy: width >= labelledWidth + 200
                 StatusPill {
                     id: statusPill
@@ -2882,6 +3224,16 @@ Rectangle {
                     tip: root.saved.saveTo === "beside" ? qsTr("Open the folder of the last subtitles written")
                         : qsTr("Open %1").arg(root.openableFolder)
                     onClicked: root.openOutputFolder()
+                }
+                ActionButton {
+                    id: doubtfulButton
+                    objectName: "subtextReviewDoubtful"
+                    visible: root.doubtfulTotal > 0 && !root.reading
+                    text: qsTr("Review %n doubtful lines", "", root.doubtfulTotal)
+                    iconName: "edit"
+                    roomy: footerRow.roomy
+                    tip: qsTr("Check the lines Subtext wasn't sure of against their pictures")
+                    onClicked: root.openReview("")
                 }
                 ActionButton {
                     id: reviewButton

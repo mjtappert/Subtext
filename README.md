@@ -124,6 +124,48 @@ named, tagged, and replaced exactly as with Tesseract, and **Clean up subtitles�
 Subtext takes each track out of its video without changing it, a `.sup` file for Blu-ray or a one-track Matroska file
 for DVD, and gives that to `seconv`, so it needs FFmpeg either way.
 
+### Reading with both engines
+
+Set **OCR engine** to **Both (Tesseract, then nOCR for doubtful lines)**. Tesseract reads the whole track and says how
+sure it is of each word. A line is **doubtful** when one word is under 60% sure, its words average under 75%, or a word
+isn't in MediaFlo's spelling dictionary for the language (names, numbers, and capitalised words are left out; with no
+dictionary for the language, only confidence counts). If any line is doubtful and nOCR is installed, nOCR reads the track
+too. Its lines are matched to Tesseract's by time, within half a second, and a line it split in two still matches. For
+each doubtful line Subtext keeps the reading with fewer words missing from the dictionary, and Tesseract's when they tie
+(so without a dictionary nOCR never replaces Tesseract). When both read the same words, the line is no longer doubtful.
+Without nOCR, Subtext reads with Tesseract alone and says "nOCR isn't installed, doubtful lines were kept as Tesseract
+read them". Under each track Subtext says what happened, such as "Read 412 lines: 398 by Tesseract, 14 checked with nOCR
+(9 changed). 3 lines still doubtful." Tesseract on its own scores lines too, and reads the same text as before.
+
+### Reviewing doubtful lines
+
+Click **Review N doubtful lines**, beside a track or in the footer. Each doubtful line shows the picture it was read from
+(**As read** switches to the cleaned-up picture), its time, its text to correct, the other engine's reading (click to use
+it), and how sure Tesseract was. **Enter** accepts the line and goes on, **Shift+Enter** adds a line break,
+**Ctrl+Left/Right** (Cmd on a Mac) move between lines, **Mark as fine** keeps the line as read, and **Save** (Ctrl+S) writes
+your changes into the SRT: only the text of the lines you changed, with numbering and timing kept. MediaFlo's badge is
+refreshed, and a plugin that asked for the file gets the corrected one. If you leave with unsaved changes, Subtext asks.
+Pictures of doubtful lines are kept for the review even when **Keep pictures for Clean up subtitles** is off, and deleted
+once the review leaves no doubtful line. The line-by-line record is in Subtext's data folder (`review`), never beside your
+videos. nOCR on its own has no confidence scores, so it has no review. In Advanced, set how sure a word must be (60% by
+default) and whether the dictionary counts.
+
+### Your own training files
+
+Subtext uses language data and databases you trained as they are; it doesn't train them. Tesseract models are trained with
+[Tesseract's training tools](https://tesseract-ocr.github.io/tessdoc/tess5/TrainingTesseract-5.html), and nOCR databases in
+Subtitle Edit's desktop app (Tools → OCR with nOCR).
+
+- **Tesseract:** **Add your own language data…** (in **Your own training files**) copies a `.traineddata` file, such as a
+  model fine-tuned from `eng` and named `eng_custom`, into Subtext's tessdata folder. It appears in **Languages…** and in
+  the list there as **Your own**, with **Remove**. Choose it as the fallback language, or, under Advanced, write it in
+  **Tesseract languages** with Tesseract's `+` syntax, such as `eng+eng_custom`. Several entries are separated by commas; an
+  entry is used for the language its first name starts with (`eng_custom` is for `eng`), or write the language first,
+  `eng=mine`. Names must be installed. A file named like downloaded data, such as `eng.traineddata`, is refused.
+  Add one file at a time.
+- **nOCR:** **Add your own nOCR database…** copies a `.nocr` file into Subtext's `nocr` folder. It is listed with **Use**
+  (to read with it) and **Remove**. A name Subtitle Edit ships, such as `Latin.nocr`, is refused.
+
 ## Use
 
 1. Open **Subtext** from MediaFlo's main window.
@@ -189,7 +231,8 @@ Open Subtext's settings with the gear button, and use **Back to the videos** or 
 
 ![Subtext's settings](docs/screenshots/settings-light.png)
 
-- **OCR engine:** **Tesseract** (the default) or **nOCR (Subtitle Edit)**. The settings below follow the choice.
+- **OCR engine:** **Tesseract** (the default), **nOCR (Subtitle Edit)**, or **Both**. The settings below follow the choice.
+- **Your own training files:** language data and nOCR databases you trained (see above).
 - **Tesseract:** the install button and steps for your system, **Languages…**, and the Tesseract program, if Subtext doesn't find it.
 - **Subtitle Edit's seconv** and **nOCR database** (with nOCR): the program and the `.nocr` file, if Subtext doesn't
   find them, or if you want another database.
@@ -224,7 +267,9 @@ Under **Advanced** (click **Show advanced settings**), with a count of settings 
   - **Turn dark-on-light text around:** reads dark letters on a light box as well as light letters.
 - **Pictures read at once:** 1 (the default) to 4 Tesseracts reading the same track together. More finish a long track sooner but
   use more of the computer and its memory; try 2 first.
-- **Keep pictures for Clean up subtitles:** on by default. Turn it off to keep no pictures.
+- **Keep pictures for Clean up subtitles:** on by default. Turn it off to keep no pictures, except those of doubtful lines.
+- **Doubtful lines:** how sure a word must be (60% by default), and whether words missing from the dictionary count.
+- **Tesseract languages:** your own language choice, such as `eng+eng_custom`. Empty reads each track with its own language.
 
 ## Not yet
 
