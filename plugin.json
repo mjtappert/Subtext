@@ -5,7 +5,7 @@
   "icon": "image",
   "logo": "logo.svg",
   "symbol": "symbol.svg",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "mediaflo": "1.14.7",
   "entry": "Subtext.qml",
   "worker": "subtext.py",
@@ -18,7 +18,7 @@
   "receives": true,
   "flow": {
     "does": "Reads picture subtitles as text and saves them as SRT files",
-    "how": "Tesseract or nOCR",
+    "how": "Tesseract, nOCR, or both",
     "inputs": [
       {
         "id": "add",

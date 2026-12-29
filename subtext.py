@@ -756,6 +756,80 @@ def check_for_update(data, get=None, platform=None, machine=None):
             "newer": bool(version_numbers(latest)) and version_numbers(latest) > version_numbers(installed)}
 
 
+def database_list(data, in_use=""):
+    """[{"name", "path", "size", "own", "inUse"}]: the nOCR databases in Subtext's folder, those Subtext downloaded and the
+    user's own, with the one being read with (`in_use`, a path) marked."""
+    if not data:
+        return []
+    own = set(install_record(data).get("own") or [])
+    found = []
+    for name in installed_databases(data):
+        path = nocr_root(data) / name
+        found.append({"name": name, "path": str(path), "size": path.stat().st_size, "own": name in own,
+                      "inUse": bool(in_use) and str(path) == str(in_use)})
+    return found
+
+
+def save_install_record(data, record):
+    root = nocr_root(data)
+    root.mkdir(parents=True, exist_ok=True)
+    record["installedAt"] = int(time.time())
+    temporary = root / "installed.json.new"
+    temporary.write_text(json.dumps(record), encoding="utf-8")
+    os.replace(temporary, root / "installed.json")
+
+
+def add_own_databases(data, paths, cancelled, report):
+    """Copy the user's own nOCR databases (.nocr files, such as ones trained in Subtitle Edit's desktop app) into Subtext's nOCR
+    folder, as they are. They are listed as the user's own, and none becomes the database in use until it is chosen. A file
+    with the name of one Subtext downloaded is refused, so a download is never replaced by accident."""
+    paths = [Path(path).expanduser() for path in paths or []]
+    if not paths:
+        raise InstallError(t("No file was chosen."))
+    record = install_record(data)
+    own = set(record.get("own") or [])
+    for path in paths:
+        if not path.is_file():
+            raise InstallError(t("{name} was not found.", name=path))
+        if path.suffix.lower() != ".nocr":
+            raise InstallError(t("{name} is not an nOCR database. Choose a .nocr file.", name=path.name))
+        if not DATABASE_NAME.match(path.name):
+            raise InstallError(t("{name} is not the name of an nOCR database. Use letters, digits, - and _.", name=path.name))
+        if (nocr_root(data) / path.name).exists() and path.name not in own:
+            raise InstallError(t("{name} is already installed from Subtitle Edit. Rename your file, such as MyFilm.nocr, and add it again.", name=path.name))
+    previous = record.get("database")
+    done = install_files(data, paths, cancelled, report, companions=False)
+    record = install_record(data)
+    if previous:
+        record["database"] = previous
+    else:
+        record.pop("database", None)
+    record["own"] = sorted(own | {path.name for path in paths})
+    save_install_record(data, record)
+    return {"databases": done["databases"]}
+
+
+def remove_databases(data, names):
+    """Delete nOCR databases from Subtext's own folder, and only from there."""
+    record, removed = install_record(data), []
+    for name in names or []:
+        if not DATABASE_NAME.match(str(name)):
+            raise InstallError(t("{name} is not the name of an nOCR database.", name=name))
+        path = nocr_root(data) / name
+        if path.is_file():
+            try:
+                path.unlink()
+            except OSError as error:
+                raise InstallError(t("Could not remove {name} ({error}).", name=name, error=error)) from error
+            removed.append(name)
+        record["own"] = [entry for entry in record.get("own") or [] if entry != name]
+        if record.get("database") == name:
+            record.pop("database")
+    if removed or record:
+        save_install_record(data, record)
+    return {"removed": removed}
+
+
 # Tesseract: its language data in Subtext's own folder, and the program itself for each system.
 
 TESSDATA_REPOS = {"fast": "tesseract-ocr/tessdata_fast", "best": "tesseract-ocr/tessdata_best"}
@@ -841,9 +915,50 @@ def language_path(data, code):
 
 
 def tessdata_for(data, language):
-    """Subtext's tessdata folder when it has `language`, to pass as --tessdata-dir; else "" and Tesseract looks where it always does."""
-    path = language_path(data, language) if data and language else None
-    return str(tessdata_folder(data)) if path and path.is_file() else ""
+    """Subtext's tessdata folder when it has `language`, to pass as --tessdata-dir; else "" and Tesseract looks where it always does.
+    For several languages joined with +, the folder only when it has every one of them (see merge_tessdata for a mix)."""
+    parts = str(language or "").split("+")
+    paths = [language_path(data, part) if data and part else None for part in parts]
+    return str(tessdata_folder(data)) if paths and all(path and path.is_file() for path in paths) else ""
+
+
+def mixed_languages(data, language):
+    """Whether `language` (several joined with +) is partly in Subtext's tessdata folder and partly not."""
+    parts = str(language or "").split("+")
+    if len(parts) < 2 or not data:
+        return False
+    here = [bool((path := language_path(data, part)) and path.is_file()) for part in parts]
+    return any(here) and not all(here)
+
+
+def system_tessdata(tesseract):
+    """The folder Tesseract keeps its own language data in, from the first line of --list-langs, or ""."""
+    try:
+        listed = subprocess.run([tesseract, "--list-langs"], capture_output=True, text=True, timeout=10, **HIDDEN)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    found = re.search(r'languages in "([^"]+)"', listed.stdout + listed.stderr)
+    return found.group(1) if found else ""
+
+
+def merge_tessdata(data, language, tesseract, target):
+    """A folder at `target` holding every language of `language` (joined with +), those Subtext has from its own folder and the
+    rest from Tesseract's, so one --tessdata-dir reads them together. Files are linked, or copied where links aren't allowed."""
+    target = Path(target)
+    target.mkdir(parents=True, exist_ok=True)
+    system = system_tessdata(tesseract)
+    for part in language.split("+"):
+        own = language_path(data, part)
+        source = own if own and own.is_file() else (Path(system) / f"{part}.traineddata" if system else None)
+        if not source or not source.is_file():
+            raise RuntimeError(t("The language data for {name} was not found.", name=part))
+        link = target / f"{part}.traineddata"
+        link.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.symlink(source, link)
+        except (OSError, NotImplementedError):
+            shutil.copy2(source, link)
+    return str(target)
 
 
 def blob_sha(path):
@@ -867,7 +982,7 @@ def tess_installed(data):
         if path.is_file() and LANGUAGE_FILE.match(path.name):
             code = ("script/" if path.parent.name == "script" else "") + path.name[:-12]
             found.append({"code": code, "name": language_name(code), "size": path.stat().st_size,
-                          "quality": (record.get(code) or {}).get("quality", "")})
+                          "quality": (record.get(code) or {}).get("quality", ""), "own": bool((record.get(code) or {}).get("own"))})
     return sorted(found, key=lambda entry: (entry["code"].startswith("script/"), entry["name"].lower()))
 
 
@@ -1013,6 +1128,48 @@ def check_languages(data, get=None, quality="fast"):
         elif not current:
             outdated.append(entry["code"])
     return {"checked": len(installed), "outdated": outdated, "unknown": unknown}
+
+
+def add_own_languages(data, paths, cancelled, report):
+    """Copy the user's own Tesseract language data (.traineddata files, such as a fine-tuned model) into Subtext's tessdata
+    folder, as they are, and list them as the user's own. A file with the name of language data Subtext downloaded is refused,
+    so a download is never replaced by accident; one the user added before is replaced."""
+    paths = [Path(path).expanduser() for path in paths or []]
+    if not paths:
+        raise InstallError(t("No file was chosen."))
+    record = tess_record(data).get("languages") or {}
+    for path in paths:
+        if path.suffix.lower() != ".traineddata":
+            raise InstallError(t("{name} is not Tesseract language data. Choose a .traineddata file.", name=path.name))
+        if LANGUAGE_FILE.match(path.name):
+            code = ("script/" if path.name[0].isupper() else "") + path.name[:-12]
+            existing = language_path(data, code)
+            if existing and existing.is_file() and not (record.get(code) or {}).get("own") and (record.get(code) or {}).get("quality"):
+                raise InstallError(t("{name} is already installed from tessdata. Rename your file, such as {code}_custom.traineddata, and add it again.",
+                                     name=path.name, code=path.name[:-12]))
+    return install_tess_files(data, paths, cancelled, report, own=True)
+
+
+def parse_language_rules(text, installed):
+    """({language: what to read it with}, [problems]) from the "Tesseract languages" setting: entries separated by commas or
+    spaces, each Tesseract's own + syntax such as eng+eng_custom, optionally with the language it is for first, eng=eng+mine.
+    Without one, an entry is for the language its first name starts with, before any underscore (eng_custom is for eng). Every name
+    must be one of the `installed` languages."""
+    rules, problems = {}, []
+    for entry in re.split(r"[,\s;]+", str(text or "").strip()):
+        if not entry:
+            continue
+        target, _, spec = entry.rpartition("=") if "=" in entry else ("", "", entry)
+        names = spec.split("+")
+        bad = [name for name in names if not LANGUAGE_CODE.match(name)]
+        missing = [name for name in names if name not in bad and installed and name not in installed]
+        if bad or not spec:
+            problems.append(t("{name} is not a language name. Write names joined with +, such as eng+eng_custom.", name=entry))
+        elif missing:
+            problems.append(t("{names} isn't installed.", names=", ".join(missing)))
+        else:
+            rules[target or names[0].split("_")[0]] = spec
+    return rules, problems
 
 
 # The Tesseract program. Windows: UB Mannheim's installer. macOS: Homebrew. Linux: the distribution's package manager,
@@ -1351,9 +1508,10 @@ def classify_tess_file(path):
     raise InstallError(t("Subtext can't tell what {name} is. Choose the Tesseract installer (.exe) or a .traineddata file.", name=path.name))
 
 
-def install_tess_files(data, paths, cancelled, report, platform=None, current="", env=None):
+def install_tess_files(data, paths, cancelled, report, platform=None, current="", env=None, own=False):
     """Install what the user downloaded: the UB Mannheim installer (Windows) and/or .traineddata files, which go into
-    Subtext's tessdata folder (a capitalised name such as Latin.traineddata is a script, so it goes in script/)."""
+    Subtext's tessdata folder (a capitalised name such as Latin.traineddata is a script, so it goes in script/). With `own`, they
+    are the user's own training and are listed as such."""
     paths = [Path(path).expanduser() for path in paths]
     if not paths:
         raise InstallError(t("No file was chosen."))
@@ -1390,7 +1548,7 @@ def install_tess_files(data, paths, cancelled, report, platform=None, current=""
             final = language_path(data, code)
             final.parent.mkdir(parents=True, exist_ok=True)
             os.replace(copy, final)
-            record["languages"][code] = {"sha": blob_sha(final), "size": final.stat().st_size, "quality": ""}
+            record["languages"][code] = {"sha": blob_sha(final), "size": final.stat().st_size, "quality": "", **({"own": True} if own else {})}
             result["languages"].append(code)
         if staged:
             save_tess_record(data, record)
@@ -1414,6 +1572,15 @@ def tesseract_languages(tesseract, own=None):
         listed = subprocess.run([tesseract, "--list-langs", *extra], capture_output=True, text=True, timeout=10, **HIDDEN)
         languages += parse_languages(listed.stdout)
     return sorted(dict.fromkeys(languages))
+
+
+def spell_available():
+    """Whether pyspellchecker, which MediaFlo ships, can be imported here."""
+    try:
+        import spellchecker  # noqa: F401
+        return True
+    except ImportError:
+        return False
 
 
 def tools(options, memory, host=None):
@@ -1453,6 +1620,8 @@ def tools(options, memory, host=None):
             "tesseract": tesseract, "defaultFolder": default_folder(), **memory[key],
             "seconv": seconv, "seconvVersion": memory[seconv_key],
             "nocrDatabase": nocr_database(options.get("nocrDatabase", ""), seconv, data=data), **install_state(data),
+            "databases": database_list(data, nocr_database(options.get("nocrDatabase", ""), seconv, data=data)),
+            "dictionaries": sorted(SPELL_LANGUAGES) if spell_available() else [],
             "tessdata": {"folder": str(own) if own else "", "languages": ours, "quality": tess_record(data).get("quality", "fast") if data else "fast"},
             "tesseractSetup": tess_state(data, tesseract)}
 
@@ -1865,14 +2034,22 @@ def pictures_folder(root, srt):
     return root / hashlib.sha1(str(Path(srt).resolve()).encode("utf-8")).hexdigest()[:16]
 
 
-def keep_pictures(work, srt, found, owners, pictures, root):
+def keep_pictures(work, srt, found, owners, pictures, root, only=None):
     """Turn the work folder into the pictures kept for `srt`, with pictures.json listing each subtitle's pictures as
-    MediaFlo's Clean up subtitles reads them, replacing any kept for that file before. Returns the index's path."""
-    listed = []
+    MediaFlo's Clean up subtitles reads them, replacing any kept for that file before. With `only`, a set of subtitle numbers,
+    just those subtitles' pictures are kept and listed, the rest are deleted. Returns the index's path."""
+    listed, wanted = [], set()
     for number, (start, end, _text, events) in enumerate(found, 1):
         shown = [{"source": f"{place:06d}-source.png", "read": f"{place:06d}.png"}
                  for place, owner in enumerate(owners) if owner in events and pictures[place] is not None]
+        if only is not None and number not in only:
+            continue
+        wanted.update(name for picture in shown for name in picture.values())
         listed.append({"number": number, "start": round(start, 3), "end": round(end, 3), "pictures": shown})
+    if only is not None:
+        for leftover in Path(work).glob("*.png"):
+            if leftover.name not in wanted:
+                leftover.unlink(missing_ok=True)
     index = {"version": 1, "subtitles": str(srt), "cues": listed}
     (Path(work) / "pictures.json").write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
     final = pictures_folder(root, srt)
@@ -1923,11 +2100,12 @@ def tidy(text):
     return "\n".join(lines)
 
 
-def read_pictures(pictures, tesseract, language, folder, cancelled, progress, workers=1, memory=None, keep=False, tessdata=""):
+def read_pictures(pictures, tesseract, language, folder, cancelled, progress, workers=1, memory=None, keep=False, tessdata="", details=None):
     """The text Tesseract reads in each QImage, in order, read in batches so progress and cancelling keep up. With
     more than one worker, that many Tesseracts read batches at once. Pictures that are None are blank and read as "".
     With `keep`, the pictures stay in `folder` as 000012.png, numbered by their place in `pictures`. With `tessdata`, Tesseract
-    reads that language data folder (--tessdata-dir), which is Subtext's own."""
+    reads that language data folder (--tessdata-dir), which is Subtext's own. With `details`, a list as long as `pictures`, Tesseract
+    prints TSV and each picture's words with their confidences, [(word, 0-100)], are put in it; the text is the same."""
     workers = max(1, min(4, int(workers or 1)))
     size = BATCH if workers == 1 else BATCH // 2
     memory = {} if memory is None else memory
@@ -1944,6 +2122,8 @@ def read_pictures(pictures, tesseract, language, folder, cancelled, progress, wo
         command = [tesseract, str(listing), "stdout", "-l", language, "--psm", "6"]
         if tessdata:
             command += ["--tessdata-dir", str(tessdata)]
+        if details is not None:
+            command += ["-c", "tessedit_create_tsv=1"]
         # The LSTM engine reads best; language data without it falls back to Tesseract's own choice.
         if memory.get(("legacy", tesseract, language)):
             output = run_cancellable(command, stop, environment)
@@ -1953,9 +2133,16 @@ def read_pictures(pictures, tesseract, language, folder, cancelled, progress, wo
             except RuntimeError:
                 output = run_cancellable(command, stop, environment)
                 memory[("legacy", tesseract, language)] = True
+        tsv = parse_tsv(output, len(numbers)) if details is not None else None
         pages = output.split("\f")
         for place, number in enumerate(numbers):
-            texts[number] = tidy(pages[place]) if place < len(pages) else ""
+            if tsv is not None:
+                texts[number] = tidy("\n".join(" ".join(word for word, _ in line) for line in tsv[place]))
+                details[number] = lines_words(tsv[place])
+            else:
+                texts[number] = tidy(pages[place]) if place < len(pages) else ""
+                if details is not None:
+                    details[number] = []
             if not keep:
                 Path(names[place]).unlink(missing_ok=True)
         listing.unlink(missing_ok=True)
@@ -2214,10 +2401,13 @@ def seconv_failure(command, seconv_output):
     return re.sub(r"\s+", " ", problems[0]).strip() if problems else seconv_output
 
 
-def read_nocr(path, index, kind, found, cancelled, host, status):
+def read_nocr(path, index, kind, found, cancelled, host, status, span=(0.0, 1.0)):
     """The cues Subtitle Edit's nOCR reads in one track: the track is taken out of the video untouched, as a .sup for
     Blu-ray or a one-track Matroska file for DVD (FFmpeg can't write a VobSub .idx and .sub, and seconv reads
-    VobSub from Matroska), then read by seconv. Returns [(start, end, text)]."""
+    VobSub from Matroska), then read by seconv. Returns [(start, end, text)]. Progress is reported within `span` of the whole."""
+    def report(fraction):
+        host.report(status, span[0] + (span[1] - span[0]) * fraction)
+
     with tempfile.TemporaryDirectory(prefix="subtext-") as folder:
         work = Path(folder)
         (work / "text").mkdir()
@@ -2226,12 +2416,12 @@ def read_nocr(path, index, kind, found, cancelled, host, status):
                          "-c", "copy", "-f", "sup" if kind == "PGS" else "matroska", str(source)], cancelled)
         if not source.is_file() or source.stat().st_size == 0:
             raise RuntimeError("That track has no subtitles to read.")
-        host.report(status, 0.1)
+        report(0.1)
 
         def progress(line):
             seen = NOCR_PROGRESS.search(line)
             if seen and int(seen.group(2)):
-                host.report(status, 0.1 + 0.9 * min(1, int(seen.group(1)) / int(seen.group(2))))
+                report(0.1 + 0.9 * min(1, int(seen.group(1)) / int(seen.group(2))))
 
         command = [found["seconv"], str(source), "subrip", "--ocr-engine:nocr", f"--ocr-db:{found['nocrDatabase']}",
                    f"--output-folder:{work / 'text'}", "--overwrite"]
@@ -2262,11 +2452,355 @@ def save_srt(found_cues, path, language, save_in, naming, target, options):
     return named
 
 
+# Doubtful lines: how sure Tesseract was of each word, which words a dictionary doesn't know, and, in "Both" mode, a second
+# reading of the doubtful lines by nOCR.
+
+DOUBT_LEVEL = 60       # A word Tesseract is less than this sure of makes its line doubtful, and so does an average 15 above it.
+DOUBT_MEAN_GAP = 15
+ALIGN_TOLERANCE = 0.5  # Seconds a cue's start or end may differ between Tesseract's cues and seconv's.
+SIDECARS_KEPT = 300    # How many tracks' review files are kept, newest first.
+SPELL_LANGUAGES = {"ar", "de", "en", "es", "eu", "fa", "fr", "it", "lv", "nl", "pt", "ru"}
+TESSERACT_TO_SPELL = {code[1]: code[0] for code in LANGUAGES.values()}
+WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
+ELISIONS = {"qu", "jusqu", "lorsqu", "puisqu", "quoiqu", "presqu"}
+_dictionaries, _dictionary_lock = {}, threading.Lock()
+
+
+class Dictionary:
+    """A spelling dictionary for one language (pyspellchecker, which MediaFlo ships): known(word) says whether it has the word."""
+
+    def __init__(self, checker):
+        self.checker = checker
+
+    def known(self, word):
+        return bool(self.checker.known([word.lower()]))
+
+
+def spell_language(reading):
+    """pyspellchecker's code for the Tesseract language(s) `reading`, such as "en" for "eng+eng_custom", or ""."""
+    for part in str(reading or "").split("+"):
+        code = TESSERACT_TO_SPELL.get(part) or TESSERACT_TO_SPELL.get(part.split("_")[0])
+        if code in SPELL_LANGUAGES:
+            return code
+    return ""
+
+
+def dictionary_for(reading):
+    """The Dictionary for the language Tesseract reads with, or None when pyspellchecker isn't there or has no such language."""
+    code = spell_language(reading)
+    if not code:
+        return None
+    with _dictionary_lock:
+        if code not in _dictionaries:
+            try:
+                from spellchecker import SpellChecker
+                _dictionaries[code] = Dictionary(SpellChecker(language=code))
+            except Exception:  # not installed, or its data is missing: the dictionary is then left out
+                _dictionaries[code] = None
+        return _dictionaries[code]
+
+
+def unknown_words(text, dictionary):
+    """The words of `text` the dictionary doesn't know, leaving out what is probably a name or a number: words with a capital
+    letter (unless the whole line is in capitals), words with digits, single letters, and the parts of elisions such as l'homme."""
+    if dictionary is None:
+        return []
+    text = re.sub(r"<[^>]*>|\{[^}]*\}|[♪♫]", " ", text)
+    letters = [character for character in text if character.isalpha()]
+    shouting = len(letters) > 3 and sum(character.isupper() for character in letters) >= 0.8 * len(letters)
+    missing = []
+    for word in WORD.findall(text):
+        if not shouting and any(character.isupper() for character in word):
+            continue
+        word = word.lower().replace("’", "'")
+        if len(word) < 2 or dictionary.known(word):
+            continue
+        if "'" in word:
+            pieces = [piece for piece in word.split("'") if len(piece) > 1 and piece not in ELISIONS]
+            if all(dictionary.known(piece) for piece in pieces):
+                continue
+        missing.append(word)
+    return missing
+
+
+def parse_tsv(output, count):
+    """Per picture of a Tesseract run on a list of `count` pictures, its lines as [[(word, confidence)]], from the TSV Tesseract
+    printed (page_num is the picture's place in the list, from 1). None when `output` isn't TSV."""
+    rows = output.splitlines()
+    if not rows or not rows[0].startswith("level\tpage_num"):
+        return None
+    pictures = [[] for _ in range(count)]
+    place = {}
+    for row in rows[1:]:
+        columns = row.split("\t", 11)
+        if len(columns) < 12 or columns[0] != "5":
+            continue
+        try:
+            page, confidence = int(columns[1]) - 1, float(columns[10])
+        except ValueError:
+            continue
+        word = columns[11].strip()
+        if not word or not 0 <= page < count:
+            continue
+        line = (columns[2], columns[3], columns[4])
+        if place.get(page) != line:
+            pictures[page].append([])
+            place[page] = line
+        pictures[page][-1].append((word, max(0.0, confidence)))
+    return pictures
+
+
+def lines_words(lines):
+    """The words with a letter or digit in them, with their confidences, out of lines as parse_tsv gives them; a lone | counts
+    as the I tidy() makes of it."""
+    return [(word, confidence) for line in lines for word, confidence in line
+            if any(character.isalnum() for character in word) or word == "|"]
+
+
+def score_cue(words, text, dictionary, level=DOUBT_LEVEL, use_dictionary=True):
+    """How sure the reading of one cue is: {"mean", "min", "unknown": [words], "doubtful"} from its words' confidences
+    [(word, 0-100)] and the words of its text a dictionary doesn't know. Doubtful when one word is below `level`, or the
+    average is below level + 15, or a word is missing from the dictionary."""
+    confidences = [confidence for _word, confidence in words]
+    unknown = unknown_words(text, dictionary) if use_dictionary else []
+    mean = round(sum(confidences) / len(confidences), 1) if confidences else None
+    low = round(min(confidences), 1) if confidences else None
+    doubtful = bool(unknown) or (low is not None and (low < level or mean < min(100, level + DOUBT_MEAN_GAP)))
+    return {"mean": mean, "min": low, "unknown": unknown, "doubtful": doubtful}
+
+
+def align_cues(found, other, tolerance=ALIGN_TOLERANCE):
+    """For each of `found`'s cues ((start, end, ...)), the cues of `other` that are the same subtitle, as a list of indexes into
+    `other`. Each `other` cue belongs to the `found` cue it overlaps most (or, failing any overlap, the nearest within
+    `tolerance` seconds). One cue may take several (a subtitle split in two), and the group counts only when it starts and ends
+    where the cue does, within `tolerance`; a cue made out of two of ours, or one left out, has no match."""
+    groups = [[] for _ in found]
+    for place, cue in enumerate(other):
+        best, best_overlap = None, 0.0
+        for number, mine in enumerate(found):
+            overlap = min(mine[1], cue[1]) - max(mine[0], cue[0])
+            if overlap > best_overlap:
+                best, best_overlap = number, overlap
+        if best is None:
+            gaps = [(max(mine[0] - cue[1], cue[0] - mine[1], 0), number) for number, mine in enumerate(found)]
+            gap, number = min(gaps, default=(tolerance + 1, None))
+            best = number if gap <= tolerance else None
+        if best is not None:
+            groups[best].append(place)
+    matched = []
+    for mine, group in zip(found, groups):
+        group.sort(key=lambda place: other[place][0])
+        fits = group and abs(other[group[0]][0] - mine[0]) <= tolerance and abs(other[group[-1]][1] - mine[1]) <= tolerance
+        matched.append(group if fits else [])
+    return matched
+
+
+def same_words(first, second):
+    """Whether two readings say the same, ignoring spacing, capitals and punctuation."""
+    def squash(text):
+        return re.sub(r"[\W_]+", "", re.sub(r"<[^>]*>", "", text)).casefold()
+    return squash(first) == squash(second)
+
+
+def choose_reading(tesseract_text, nocr_text, dictionary):
+    """("tesseract" or "nocr", agree): the reading with fewer words the dictionary doesn't know; a tie, and no dictionary, keep
+    Tesseract's. `agree` is true when both read the same words."""
+    if same_words(tesseract_text, nocr_text):
+        return "tesseract", True
+    if dictionary is not None and len(unknown_words(nocr_text, dictionary)) < len(unknown_words(tesseract_text, dictionary)):
+        return "nocr", False
+    return "tesseract", False
+
+
+def lines_text(count):
+    return t("1 line") if count == 1 else t("{n} lines", n=count)
+
+
+def summary_text(summary):
+    """A sentence or two about how a track was read, from its summary numbers."""
+    lines, doubtful = lines_text(summary["lines"]), summary["doubtful"]
+    if summary["engine"] == "both":
+        if summary["checked"]:
+            said = t("Read {lines}: {tesseract} by Tesseract, {checked} checked with nOCR ({changed} changed).", lines=lines,
+                     tesseract=summary["lines"] - summary["checked"], checked=summary["checked"], changed=summary["changed"])
+        elif summary.get("nocrFailed"):
+            said = t("Read {lines} with Tesseract. nOCR couldn't read this track ({reason}), so doubtful lines were kept as Tesseract read them.",
+                     lines=lines, reason=summary["nocrFailed"])
+        elif summary["nocrMissing"]:
+            said = t("Read {lines} with Tesseract. nOCR isn't installed, doubtful lines were kept as Tesseract read them.", lines=lines)
+        else:
+            said = t("Read {lines} with Tesseract. None needed a second look from nOCR.", lines=lines)
+        if doubtful == 0:
+            return said + " " + t("No lines still doubtful.")
+        return said + " " + (t("1 line still doubtful.") if doubtful == 1 else t("{n} lines still doubtful.", n=doubtful))
+    said = t("Read {lines} with Tesseract.", lines=lines)
+    if doubtful == 0:
+        return said + " " + t("No doubtful lines.")
+    return said + " " + (t("1 line looks doubtful.") if doubtful == 1 else t("{n} lines look doubtful.", n=doubtful))
+
+
+def make_summary(records, engine, nocr_missing=False, nocr_failed=""):
+    checked = [record for record in records if record.get("checked")]
+    summary = {"engine": engine, "lines": len(records), "checked": len(checked),
+               "changed": sum(1 for record in checked if record["changed"]),
+               "doubtful": sum(1 for record in records if record["doubtful"]),
+               "nocrMissing": bool(nocr_missing), "nocrFailed": nocr_failed}
+    summary["text"] = summary_text(summary)
+    return summary
+
+
+def hybrid_choose(records, nocr_cues, dictionary):
+    """Compare each doubtful record's text with what nOCR read in the same place, and keep the one the rule prefers. Records are
+    changed in place: "engine", "text", "checked", "changed", "doubtful", and "alt", the other engine's text."""
+    matched = align_cues([(record["start"], record["end"]) for record in records], nocr_cues)
+    for record, group in zip(records, matched):
+        if not record["doubtful"] or not group:
+            continue
+        other = "\n".join(nocr_cues[place][2] for place in group)
+        winner, agree = choose_reading(record["text"], other, dictionary)
+        record["checked"] = True
+        if agree:
+            record["doubtful"] = False
+        elif winner == "nocr":
+            record["alt"] = {"engine": "tesseract", "text": record["text"]}
+            record["engine"], record["text"], record["changed"] = "nocr", other, True
+            record["mean"] = record["min"] = None
+            record["unknown"] = unknown_words(other, dictionary)
+            record["doubtful"] = bool(record["unknown"])
+        else:
+            record["alt"] = {"engine": "nocr", "text": other}
+
+
+# The review files: what was read, cue by cue, kept in Subtext's data folder with its pictures, not beside the user's videos.
+
+def srt_key(srt):
+    return hashlib.sha1(str(Path(srt).resolve()).encode("utf-8")).hexdigest()[:16]
+
+
+def review_root(host):
+    return pictures_root(host).parent / "review"
+
+
+def sidecar_path(host, srt):
+    return review_root(host) / f"{srt_key(srt)}.json"
+
+
+def write_sidecar(host, srt, content):
+    root = review_root(host)
+    root.mkdir(parents=True, exist_ok=True)
+    target = sidecar_path(host, srt)
+    temporary = target.with_suffix(".json.new")
+    temporary.write_text(json.dumps(content, ensure_ascii=False), encoding="utf-8")
+    os.replace(temporary, target)
+    kept = sorted(root.glob("*.json"), key=lambda path: path.stat().st_mtime, reverse=True)
+    for old in kept[SIDECARS_KEPT:]:
+        old.unlink(missing_ok=True)
+
+
+def read_sidecar(host, srt):
+    try:
+        content = json.loads(sidecar_path(host, srt).read_text(encoding="utf-8"))
+        return content if isinstance(content, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def review_state(host, srt):
+    """What the review panel shows for one SRT: {"srt", "name", "summary", "doubtful": [cue...], "total"}, each cue with its
+    pictures as full paths (empty where a picture is gone). No cues when nothing was kept for the file."""
+    content = read_sidecar(host, srt)
+    if not content:
+        return {"srt": str(srt), "name": Path(srt).name, "summary": "", "doubtful": [], "total": 0}
+    folder = Path(content.get("pictures") or "")
+    shown = []
+    for record in content.get("cues") or []:
+        if not record.get("doubtful"):
+            continue
+        pictures = [{kind: str(folder / picture[kind]) if (folder / picture[kind]).is_file() else "" for kind in ("source", "read")}
+                    for picture in record.get("pictures") or []]
+        shown.append({**{key: record.get(key) for key in ("number", "start", "end", "text", "engine", "mean", "min", "unknown", "alt")},
+                      "time": f"{srt_time(record['start'])} → {srt_time(record['end'])}", "pictures": pictures})
+    return {"srt": str(srt), "name": Path(srt).name, "summary": (content.get("summary") or {}).get("text", ""),
+            "doubtful": shown, "total": len(content.get("cues") or [])}
+
+
+BLOCK_BREAK = re.compile(r"((?:\r?\n)[ \t]*(?:\r?\n)+)")
+
+
+def rewrite_srt(text, edits, timings):
+    """`text` (an SRT file) with the text of the cues in `edits` ({number: new text}) replaced, and everything else, numbers,
+    times, other cues, and line endings, left as it was. A cue is only changed where its number and times are those in `timings`
+    ({number: (start, end)}). Returns (new text, [numbers changed])."""
+    newline = "\r\n" if "\r\n" in text else "\n"
+    pieces, changed = BLOCK_BREAK.split(text), []
+    for place in range(0, len(pieces), 2):
+        lines = [line.rstrip("\r") for line in pieces[place].split("\n")]
+        start = next((number for number, line in enumerate(lines[:3]) if SRT_TIMES.search(line)), None)
+        if not start:
+            continue
+        label = lines[start - 1].strip().lstrip("\ufeff")
+        if not label.isdigit() or int(label) not in edits or int(label) not in timings:
+            continue
+        found = SRT_TIMES.search(lines[start])
+        begin = int(found.group(1)) * 3600 + int(found.group(2)) * 60 + int(found.group(3)) + int(found.group(4).ljust(3, "0")[:3]) / 1000
+        end = int(found.group(5)) * 3600 + int(found.group(6)) * 60 + int(found.group(7)) + int(found.group(8).ljust(3, "0")[:3]) / 1000
+        wanted = timings[int(label)]
+        if abs(begin - wanted[0]) > 0.01 or abs(end - wanted[1]) > 0.01:
+            continue
+        new = [line.strip() for line in str(edits[int(label)]).splitlines() if line.strip()]
+        if not new:
+            continue
+        tail = pieces[place][len(pieces[place].rstrip("\r\n")):]
+        pieces[place] = newline.join(lines[:start + 1] + new) + tail
+        changed.append(int(label))
+    return "".join(pieces), changed
+
+
+def apply_review(host, srt, edits=None, accepted=None):
+    """Save a review: `edits` {number: text} are written into the SRT (numbers and times kept), and those and the `accepted`
+    numbers (marked fine, or accepted as they are) stop being doubtful. Returns {"saved", "skipped", "remaining", "summary"}:
+    lines written, edits whose place in the file wasn't found, doubtful lines left, and the track's new summary."""
+    srt = Path(srt)
+    content = read_sidecar(host, srt)
+    if not content:
+        raise RuntimeError(t("Subtext has nothing to review for {name}.", name=srt.name))
+    edits = {int(number): str(text) for number, text in (edits or {}).items()}
+    by_number = {record["number"]: record for record in content["cues"]}
+    timings = {number: (by_number[number]["start"], by_number[number]["end"]) for number in edits if number in by_number}
+    changed = []
+    if edits:
+        try:
+            raw = srt.read_bytes()
+            current = raw.decode("utf-8-sig")
+        except OSError as error:
+            raise RuntimeError(t("{name} could not be read ({error}).", name=srt.name, error=error)) from error
+        rewritten, changed = rewrite_srt(current, edits, timings)
+        if changed:
+            temporary = srt.with_name(f".{srt.name}.part")
+            temporary.write_bytes((b"\xef\xbb\xbf" if raw.startswith(b"\xef\xbb\xbf") else b"") + rewritten.encode("utf-8"))
+            os.replace(temporary, srt)
+    for number in changed:
+        by_number[number].update(text="\n".join(line.strip() for line in edits[number].splitlines() if line.strip()),
+                                 engine="edited", doubtful=False, reviewed="edited")
+    for number in accepted or []:
+        record = by_number.get(int(number))
+        if record and int(number) not in changed and int(number) not in edits:
+            record.update(doubtful=False, reviewed="fine")
+    content["summary"]["doubtful"] = sum(1 for record in content["cues"] if record["doubtful"])
+    content["summary"]["text"] = summary_text(content["summary"])
+    write_sidecar(host, srt, content)
+    return {"saved": len(changed), "skipped": len([number for number in edits if number not in changed]),
+            "remaining": content["summary"]["doubtful"], "summary": content["summary"]["text"]}
+
+
 def read_track(options, host):
-    """Reads one picture subtitle track and writes its SRT. Returns {"srt", "cues", "language"}."""
+    """Reads one picture subtitle track and writes its SRT. Returns {"srt", "cues", "language", ...}: with Tesseract, also
+    "summary" (how the track was read), "doubtful" (lines worth a second look), and "pictures" (the index kept for Clean up
+    subtitles) or "reviewPictures" (the pictures of the doubtful lines, kept for review when pictures aren't kept otherwise)."""
     path, index, kind = Path(options["path"]), int(options["index"]), options.get("kind", "PGS")
     found = tools(options, host.memory, host)
-    nocr = options.get("ocrEngine") == "nocr"
+    engine = options.get("ocrEngine") if options.get("ocrEngine") in ("nocr", "both") else "tesseract"
+    nocr, both = engine == "nocr", engine == "both"
     if nocr and not found["seconv"]:
         raise RuntimeError("Subtitle Edit's seconv was not found. Subtext's settings show how to install it.")
     if nocr and not found["nocrDatabase"]:
@@ -2291,8 +2825,12 @@ def read_track(options, host):
     reading = LANGUAGES.get(language, ("", ""))[1] or fallback
     if installed and reading not in installed:
         reading = fallback
+    if not nocr:
+        # The user's own choice for a language, such as eng+eng_custom; entries naming what isn't installed are left out.
+        reading = parse_language_rules(options.get("tessLanguages", ""), installed)[0].get(reading, reading)
     # Language data Subtext installed itself is read from its own folder; the system's, from where Tesseract keeps it.
-    tessdata = tessdata_for(data_folder(host), reading)
+    data = data_folder(host)
+    tessdata = tessdata_for(data, reading)
     save_in = None if options.get("saveTo") == "beside" else (options.get("folder") or default_folder())
     naming = Naming(options, host)
     target = naming.path(path, language, save_in, options.get("name") or "")
@@ -2307,64 +2845,101 @@ def read_track(options, host):
         named = save_srt(found_cues, path, language, save_in, naming, target, options)
         return {"srt": str(named), "cues": len(found_cues), "language": "nocr", "captions": naming.captions,
                 "forced": naming.forced, "guessed": naming.guessed, "pictures": ""}
-    with tempfile.TemporaryDirectory(prefix="subtext-") as folder:
-        if kind == "PGS":
-            sup = Path(folder) / "track.sup"
-            run_cancellable([found["ffmpeg"], "-nostdin", "-v", "error", "-y", "-i", str(path), "-map", f"0:{index}",
-                             "-c", "copy", "-f", "sup", str(sup)], cancelled)
-            events, scale = pgs_events(sup.read_bytes()), 1
-        else:
-            events, scale = dvd_events(path, index, found["ffprobe"], cancelled), 2
-        if not events:
-            raise RuntimeError("That track has no subtitles to read.")
-        status = f"Reading {len(events)} subtitles in {path.name}"
-        host.report(status, 0.1)
-        steps = preparing(options)
-        # The pictures are kept for review in Clean up subtitles, unless turned off.
-        keep = options.get("keepPictures") is not False
-        root = pictures_root(host) if keep else None
-        work = Path(folder)
-        if keep:
-            root.mkdir(parents=True, exist_ok=True)
-            work = Path(tempfile.mkdtemp(prefix=".part-", dir=root))
-        pictures, owners = [], []
-        try:
+    # The pictures are kept for Clean up subtitles unless turned off; those of doubtful lines are kept for review either way.
+    keep = options.get("keepPictures") is not False
+    root = pictures_root(host)
+    root.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=".part-", dir=root))
+    try:
+        with tempfile.TemporaryDirectory(prefix="subtext-") as folder:
+            if kind == "PGS":
+                sup = Path(folder) / "track.sup"
+                run_cancellable([found["ffmpeg"], "-nostdin", "-v", "error", "-y", "-i", str(path), "-map", f"0:{index}",
+                                 "-c", "copy", "-f", "sup", str(sup)], cancelled)
+                events, scale = pgs_events(sup.read_bytes()), 1
+            else:
+                events, scale = dvd_events(path, index, found["ffprobe"], cancelled), 2
+            if not events:
+                raise RuntimeError("That track has no subtitles to read.")
+            status = f"Reading {len(events)} subtitles in {path.name}"
+            host.report(status, 0.1)
+            steps = preparing(options)
+            pictures, owners = [], []
             for number, event in enumerate(events):
                 if cancelled.is_set():
                     raise Cancelled()
                 # Top to bottom, then left to right, as the text reads.
                 for image in sorted(event["images"], key=lambda image: (image[1], image[0])):
                     picture = ink_picture(image, scale, steps)
-                    if keep and picture is not None:
+                    if picture is not None:
                         source_picture(image).save(str(work / f"{len(pictures):06d}-source.png"))
                     pictures.append(picture)
                     owners.append(number)
+            if mixed_languages(data, reading):
+                tessdata = merge_tessdata(data, reading, found["tesseract"], Path(folder) / "tessdata")
+            details = [None] * len(pictures)
+            # With nOCR to follow, Tesseract's part is the first two thirds of the progress.
+            top = 0.65 if both else 1.0
             texts = read_pictures(pictures, found["tesseract"], reading, str(work), cancelled,
-                                  lambda done: host.report(status, 0.1 + 0.9 * done), options.get("workers") or 1,
-                                  host.memory, keep, tessdata)
-        except BaseException:
-            if keep:
-                shutil.rmtree(work, ignore_errors=True)
-            raise
-    joined = [""] * len(events)
-    for number, text in zip(owners, texts):
-        if text:
-            joined[number] = f"{joined[number]}\n{text}" if joined[number] else text
-    sourced = sourced_cues(events, joined)
-    found_cues = [cue[:3] for cue in sourced]
-    if not found_cues:
-        if keep:
-            shutil.rmtree(work, ignore_errors=True)
-        raise RuntimeError("No text could be read from that track.")
-    try:
-        named = save_srt(found_cues, path, language, save_in, naming, target, options)
+                                  lambda done: host.report(status, 0.1 + (top - 0.1) * done), options.get("workers") or 1,
+                                  host.memory, True, tessdata, details=details)
+            joined = [""] * len(events)
+            for number, text in zip(owners, texts):
+                if text:
+                    joined[number] = f"{joined[number]}\n{text}" if joined[number] else text
+            sourced = sourced_cues(events, joined)
+            if not sourced:
+                raise RuntimeError("No text could be read from that track.")
+            places = {}
+            for place, owner in enumerate(owners):
+                places.setdefault(owner, []).append(place)
+            dictionary = dictionary_for(reading)
+            level = options.get("doubtLevel")
+            level = level if isinstance(level, (int, float)) and 1 <= level <= 100 else DOUBT_LEVEL
+            records = []
+            for number, (start, end, text, numbers) in enumerate(sourced, 1):
+                words = [word for owner in numbers for place in places.get(owner, []) for word in details[place] or []]
+                shown = [{"source": f"{place:06d}-source.png", "read": f"{place:06d}.png"}
+                         for owner in numbers for place in places.get(owner, []) if pictures[place] is not None]
+                records.append({"number": number, "start": round(start, 3), "end": round(end, 3), "text": text, "engine": "tesseract",
+                                **score_cue(words, text, dictionary, level, options.get("doubtDictionary") is not False),
+                                "checked": False, "changed": False, "alt": None, "reviewed": "", "pictures": shown})
+            nocr_missing, nocr_failed = False, ""
+            if both and any(record["doubtful"] for record in records):
+                if found["seconv"] and found["nocrDatabase"]:
+                    try:
+                        nocr_cues = read_nocr(path, index, kind, found, cancelled, host, f"Checking doubtful lines in {path.name} with nOCR",
+                                              span=(top, 1.0))
+                        hybrid_choose(records, nocr_cues, dictionary)
+                    except Cancelled:
+                        raise
+                    except RuntimeError as error:
+                        nocr_failed = str(error).rstrip(".")
+                else:
+                    nocr_missing = True
+            summary = make_summary(records, "both" if both else "tesseract", nocr_missing, nocr_failed)
+            found_cues = [(record["start"], record["end"], record["text"]) for record in records]
+            named = save_srt(found_cues, path, language, save_in, naming, target, options)
     except BaseException:
-        if keep:
-            shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(work, ignore_errors=True)
         raise
-    index = keep_pictures(work, named, sourced, owners, pictures, root) if keep else None
-    return {"srt": str(named), "cues": len(found_cues), "language": reading, "captions": naming.captions,
-            "forced": naming.forced, "guessed": naming.guessed, "pictures": str(index) if index else ""}
+    # Pictures kept for review only, when the user keeps none: those of the doubtful lines.
+    doubtful = {record["number"] for record in records if record["doubtful"]}
+    if keep or doubtful:
+        index_path = keep_pictures(work, named, sourced, owners, pictures, root, None if keep else doubtful)
+    else:
+        shutil.rmtree(work, ignore_errors=True)
+        index_path = None
+    for record in records:
+        if not keep and record["number"] not in doubtful:
+            record["pictures"] = []
+    write_sidecar(host, named, {"version": 1, "srt": str(named), "video": str(path), "language": reading, "engine": engine,
+                                "pictures": str(pictures_folder(root, named)) if index_path else "", "summary": summary,
+                                "cues": records})
+    return {"srt": str(named), "cues": len(records), "language": reading, "captions": naming.captions,
+            "forced": naming.forced, "guessed": naming.guessed, "pictures": str(index_path) if index_path and keep else "",
+            "reviewPictures": str(index_path) if index_path and not keep else "", "summary": summary["text"],
+            "doubtful": summary["doubtful"], "checked": summary["checked"], "changed": summary["changed"]}
 
 
 # MediaFlo's worker functions.
@@ -2413,6 +2988,10 @@ def nocr_action(name, options, host):
             return json.dumps(list_databases(http_get))
         if name == "nocr-check":
             return json.dumps(check_for_update(data))
+        if name == "nocr-install-own":
+            return json.dumps(add_own_databases(data, list(options.get("files") or []), host.cancelled, report))
+        if name == "nocr-remove-databases":
+            return json.dumps(remove_databases(data, list(options.get("names") or [])))
     except Cancelled:
         raise RuntimeError(t("Stopped.")) from None
     except InstallError as error:
@@ -2440,6 +3019,8 @@ def tess_action(name, options, host):
             return json.dumps(install_languages(data, list(options.get("languages") or []), quality, host.cancelled, report))
         if name == "tess-remove-languages":
             return json.dumps(remove_languages(data, list(options.get("languages") or [])))
+        if name == "tess-install-own":
+            return json.dumps(add_own_languages(data, list(options.get("files") or []), host.cancelled, report))
         found = tools(options, host.memory, host)
         if name == "tess-install-program":
             update = bool(options.get("update"))
@@ -2473,6 +3054,19 @@ def query(name, options, host):
         except OSError:
             return ""
         return str(folder)
+    if name == "review":
+        # The doubtful lines of one subtitle file, with their pictures, for the review panel.
+        return json.dumps(review_state(host, options.get("srt", "")))
+    if name == "review-save":
+        try:
+            return json.dumps(apply_review(host, options.get("srt", ""), options.get("edits") or {}, options.get("accepted") or []))
+        except (RuntimeError, ValueError) as error:
+            return json.dumps({"error": str(error)})
+    if name == "languages-check":
+        # Whether the "Tesseract languages" setting names installed languages.
+        found = tools(options, host.memory, host)
+        rules, problems = parse_language_rules(options.get("text", ""), found["languages"] + [entry["code"] for entry in found["tessdata"]["languages"]])
+        return json.dumps({"rules": rules, "problems": problems})
     if name == "forget":
         # Pictures kept for review: those of the subtitles named, or with "older", any left from earlier sessions.
         older = options.get("older")

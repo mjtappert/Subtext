@@ -1,0 +1,96 @@
+# English plural forms for Subtext's qsTr("%n …") text; English needs no other translation.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Saved %n lines. %1 couldn't be placed because the file changed."
+msgid_plural "Saved %n lines. %1 couldn't be placed because the file changed."
+msgstr[0] "Saved %n line. %1 couldn't be placed because the file changed."
+msgstr[1] "Saved %n lines. %1 couldn't be placed because the file changed."
+
+msgid "Saved %n lines."
+msgid_plural "Saved %n lines."
+msgstr[0] "Saved %n line."
+msgstr[1] "Saved %n lines."
+
+msgid "Save %n changes"
+msgid_plural "Save %n changes"
+msgstr[0] "Save %n change"
+msgstr[1] "Save %n changes"
+
+msgid "%n language files have an update. Open Languages and click Update."
+msgid_plural "%n language files have an update. Open Languages and click Update."
+msgstr[0] "%n language file has an update. Open Languages and click Update."
+msgstr[1] "%n language files have an update. Open Languages and click Update."
+
+msgid "%n nOCR databases are available. Choose one to download."
+msgid_plural "%n nOCR databases are available. Choose one to download."
+msgstr[0] "%n nOCR database is available. Choose it to download."
+msgstr[1] "%n nOCR databases are available. Choose one to download."
+
+msgid "%n lines"
+msgid_plural "%n lines"
+msgstr[0] "%n line"
+msgstr[1] "%n lines"
+
+msgid "%n subtitle files written"
+msgid_plural "%n subtitle files written"
+msgstr[0] "%n subtitle file written"
+msgstr[1] "%n subtitle files written"
+
+msgid "%n failed"
+msgid_plural "%n failed"
+msgstr[0] "%n failed"
+msgstr[1] "%n failed"
+
+msgid "%n subtitle files are ready to review."
+msgid_plural "%n subtitle files are ready to review."
+msgstr[0] "%n subtitle file is ready to review."
+msgstr[1] "%n subtitle files are ready to review."
+
+msgid "%n subtitle files are ready."
+msgid_plural "%n subtitle files are ready."
+msgstr[0] "%n subtitle file is ready."
+msgstr[1] "%n subtitle files are ready."
+
+msgid "%n tracks to read"
+msgid_plural "%n tracks to read"
+msgstr[0] "%n track to read"
+msgstr[1] "%n tracks to read"
+
+msgid "%n tracks across the queue"
+msgid_plural "%n tracks across the queue"
+msgstr[0] "%n track across the queue"
+msgstr[1] "%n tracks across the queue"
+
+msgid "%n subtitle files ready to review"
+msgid_plural "%n subtitle files ready to review"
+msgstr[0] "%n subtitle file ready to review"
+msgstr[1] "%n subtitle files ready to review"
+
+msgid "%n videos"
+msgid_plural "%n videos"
+msgstr[0] "%n video"
+msgstr[1] "%n videos"
+
+msgid "Update %n languages"
+msgid_plural "Update %n languages"
+msgstr[0] "Update %n language"
+msgstr[1] "Update %n languages"
+
+msgid "%n non-default settings"
+msgid_plural "%n non-default settings"
+msgstr[0] "%n non-default setting"
+msgstr[1] "%n non-default settings"
+
+msgid "Review %n doubtful lines"
+msgid_plural "Review %n doubtful lines"
+msgstr[0] "Review %n doubtful line"
+msgstr[1] "Review %n doubtful lines"
+
+msgid "%n files written"
+msgid_plural "%n files written"
+msgstr[0] "%n file written"
+msgstr[1] "%n files written"

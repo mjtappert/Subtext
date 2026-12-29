@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.6.0
+
+- **Both engines, and a second look at doubtful lines.** **OCR engine** has a third choice, **Both (Tesseract, then nOCR
+  for doubtful lines)**. Tesseract reads every line and now says how sure it is of each word. A line is doubtful when a
+  word is under 60% sure, when its words average under 75%, or when a word isn't in MediaFlo's spelling dictionary for
+  the language (names, numbers, and capitalised words are left out). nOCR then reads the track, its lines are matched to
+  Tesseract's by time (a line it split in two still matches), and for each doubtful line Subtext keeps the reading with
+  fewer words missing from the dictionary, Tesseract's when they tie. Without nOCR installed, or when it fails, Tesseract's
+  reading is kept and the summary says so. Tesseract alone and nOCR alone work as before, and Tesseract's text is unchanged.
+- **A summary for each track**, such as "Read 412 lines: 398 by Tesseract, 14 checked with nOCR (9 changed). 3 lines still
+  doubtful.", shown under the track.
+- **Review doubtful lines.** **Review N doubtful lines** appears beside each track and in the footer. The review shows
+  each doubtful line's picture, time, and text to correct, what the other engine read (click to use it), and how sure
+  Tesseract was. Enter accepts and goes on, Shift+Enter adds a line, Ctrl/Cmd+arrows move between lines, **Mark as fine**
+  and **Save**. Saving changes only the text of the lines you edited in the SRT (numbers and times stay), and MediaFlo and
+  any plugin that asked for the file are told. Pictures of doubtful lines are kept for the review even when **Keep pictures**
+  is off, and are deleted once none is left doubtful. What was read, line by line, is kept in Subtext's data folder, not
+  beside your videos.
+- **Your own training files.** **Add your own language data…** copies `.traineddata` files (such as a fine-tuned model) into
+  Subtext's tessdata folder, where they are listed as **Your own** with **Remove**, and **Add your own nOCR database…**
+  does the same for `.nocr` files, with **Use** to choose one. Under Advanced, **Tesseract languages** takes Tesseract's
+  `eng+eng_custom` syntax, checked against what is installed. The settings explain where each kind is trained.
+- **Advanced:** how sure a word must be, and whether the dictionary counts.
+- Available in French.
+
+- **"1 line", not "1 lines".** Counts in English read correctly with MediaFlo 1.20.3 or later, which reads the plugin's new English plural forms.
+
 ## 0.5.1
 
 - **One-click Tesseract language data, on every system.** **Languages…** in Subtext's settings lists Tesseract's

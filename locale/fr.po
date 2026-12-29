@@ -1558,3 +1558,309 @@ msgid "Update %n languages"
 msgid_plural "Update %n languages"
 msgstr[0] "Mettre à jour %n langue"
 msgstr[1] "Mettre à jour %n langues"
+
+msgid "%1 of %2"
+msgstr "%1 sur %2"
+
+msgid "%1% (default)"
+msgstr "%1 % (par défaut)"
+
+msgid "A line is doubtful when Tesseract is unsure of one of its words, or a word isn't in the dictionary (names, numbers, and capitalised words are left out). Doubtful lines can be reviewed, and with Both, nOCR reads them too."
+msgstr "Une ligne est douteuse quand Tesseract n'est pas sûr d'un de ses mots, ou qu'un mot n'est pas dans le dictionnaire (les noms, les nombres et les mots à majuscule sont laissés de côté). Les lignes douteuses peuvent être révisées, et avec Les deux, nOCR les lit aussi."
+
+msgid "A line whose words average less than 15 points above that is doubtful too."
+msgstr "Une ligne dont les mots ont en moyenne moins de 15 points de plus que ce seuil est aussi douteuse."
+
+msgid "A word Tesseract is less sure of than this makes the line doubtful"
+msgstr "Un mot dont Tesseract est moins sûr que ce seuil rend la ligne douteuse"
+
+msgid "Accept and next"
+msgstr "Accepter et suivant"
+
+msgid "Accepted"
+msgstr "Acceptée"
+
+msgid "Add your own language data…"
+msgstr "Ajouter vos propres données de langue…"
+
+msgid "Add your own nOCR database…"
+msgstr "Ajouter votre propre base nOCR…"
+
+msgid "As read"
+msgstr "Telle que lue"
+
+msgid "Automatic"
+msgstr "Automatique"
+
+msgid "Both (Tesseract, then nOCR for doubtful lines)"
+msgstr "Les deux (Tesseract, puis nOCR pour les lignes douteuses)"
+
+msgid "Changed"
+msgstr "Modifiée"
+
+msgid "Check the lines Subtext wasn't sure of against their pictures"
+msgstr "Vérifier avec leurs images les lignes dont Subtext n'était pas sûr"
+
+msgid "Choose a .nocr file, such as one trained in Subtitle Edit. It is listed here as Your own; click Use to read with it. A file named like one Subtitle Edit ships, such as Latin.nocr, isn't replaced: rename yours first. Add one file at a time."
+msgstr "Choisissez un fichier .nocr, par exemple entraîné dans Subtitle Edit. Il apparaît ici comme Personnel ; cliquez sur Utiliser pour lire avec. Un fichier nommé comme ceux de Subtitle Edit, tel que Latin.nocr, n'est pas remplacé : renommez d'abord le vôtre. Ajoutez un fichier à la fois."
+
+msgid "Choose a .traineddata file, such as a model fine-tuned from eng and named eng_custom. It shows under Languages… as Your own. To read with it, pick it under \"When a track's language isn't installed or is unknown\", or, under Advanced, write it in Tesseract languages, such as eng+eng_custom. Add one file at a time."
+msgstr "Choisissez un fichier .traineddata, par exemple un modèle affiné à partir de eng et nommé eng_custom. Il apparaît sous Langues… comme Personnel. Pour lire avec, choisissez-le sous « Quand la langue d'une piste n'est pas installée ou est inconnue » ou, dans Avancé, écrivez-le dans Langues de Tesseract, par exemple eng+eng_custom. Ajoutez un fichier à la fois."
+
+msgid "Choose your Tesseract language data (a .traineddata file)"
+msgstr "Choisissez vos données de langue Tesseract (un fichier .traineddata)"
+
+msgid "Choose your nOCR database (a .nocr file)"
+msgstr "Choisissez votre base nOCR (un fichier .nocr)"
+
+msgid "Count words missing from the dictionary"
+msgstr "Compter les mots absents du dictionnaire"
+
+msgid "Discard changes"
+msgstr "Abandonner les modifications"
+
+msgid "Doubtful lines"
+msgstr "Lignes douteuses"
+
+msgid "Doubtful lines in %1"
+msgstr "Lignes douteuses dans %1"
+
+msgid "Enter accepts and goes on. Shift+Enter adds a line. Ctrl+arrows move between lines. Ctrl+S saves."
+msgstr "Entrée accepte et passe à la suite. Maj+Entrée ajoute une ligne. Ctrl+flèches change de ligne. Ctrl+S enregistre."
+
+msgid "From Subtitle Edit"
+msgstr "De Subtitle Edit"
+
+msgid "In use"
+msgstr "Utilisée"
+
+msgid "Keep reviewing"
+msgstr "Continuer la révision"
+
+msgid "Keep this text and go to the next line (Enter)"
+msgstr "Garder ce texte et passer à la ligne suivante (Entrée)"
+
+msgid "Language data or databases you trained yourself, or got from someone who did. Subtext copies them into its own folder and reads with them as they are."
+msgstr "Des données de langue ou des bases que vous avez entraînées vous-même, ou reçues de quelqu'un qui l'a fait. Subtext les copie dans son propre dossier et lit avec, telles quelles."
+
+msgid "Least sure word: %1%. Average: %2%."
+msgstr "Mot le moins sûr : %1 %. Moyenne : %2 %."
+
+msgid "Leave empty to read each track with its own language. To read with your own language data, write names joined with + as Tesseract does, such as eng+eng_custom. Each entry is used for the language its first name starts with (eng_custom is for eng), or write the language first: eng=mine."
+msgstr "Laissez vide pour lire chaque piste avec sa propre langue. Pour lire avec vos données de langue, écrivez les noms reliés par + comme Tesseract, par exemple eng+eng_custom. Chaque entrée sert à la langue que son premier nom commence (eng_custom sert à eng), ou écrivez la langue d'abord : eng=mine."
+
+msgid "Mark as fine"
+msgstr "Marquer comme correcte"
+
+msgid "Marked as fine"
+msgstr "Marquée comme correcte"
+
+msgid "Next"
+msgstr "Suivante"
+
+msgid "Next line (Ctrl+Right)"
+msgstr "Ligne suivante (Ctrl+Droite)"
+
+msgid "No doubtful lines are left in this file."
+msgstr "Il ne reste aucune ligne douteuse dans ce fichier."
+
+msgid "Not in the dictionary: %1."
+msgstr "Absent du dictionnaire : %1."
+
+msgid "On screen"
+msgstr "À l'écran"
+
+msgid "Previous"
+msgstr "Précédente"
+
+msgid "Previous line (Ctrl+Left)"
+msgstr "Ligne précédente (Ctrl+Gauche)"
+
+msgid "Read by Tesseract."
+msgstr "Lue par Tesseract."
+
+msgid "Read by nOCR."
+msgstr "Lue par nOCR."
+
+msgid "Read with %1"
+msgstr "Lire avec %1"
+
+msgid "Save"
+msgstr "Enregistrer"
+
+msgid "Save and go back"
+msgstr "Enregistrer et revenir"
+
+msgid "Save or go back before choosing another file."
+msgstr "Enregistrez ou revenez en arrière avant de choisir un autre fichier."
+
+msgid "Show the cleaned-up picture Tesseract read"
+msgstr "Afficher l'image nettoyée lue par Tesseract"
+
+msgid "Show the picture as it appeared over the video"
+msgstr "Afficher l'image telle qu'elle apparaissait sur la vidéo"
+
+msgid "Subtext couldn't check those names. Try again in a moment."
+msgstr "Subtext n'a pas pu vérifier ces noms. Réessayez dans un instant."
+
+msgid "Subtext couldn't save."
+msgstr "Subtext n'a pas pu enregistrer."
+
+msgid "Subtext reads with Tesseract and asks nOCR about the lines Tesseract isn't sure of. It needs Tesseract, and uses nOCR when it is installed."
+msgstr "Subtext lit avec Tesseract et demande à nOCR son avis sur les lignes dont Tesseract n'est pas sûr. Il lui faut Tesseract, et il utilise nOCR s'il est installé."
+
+msgid "Subtitle text"
+msgstr "Texte du sous-titre"
+
+msgid "Tesseract language data"
+msgstr "Données de langue Tesseract"
+
+msgid "Tesseract languages"
+msgstr "Langues de Tesseract"
+
+msgid "Tesseract read this instead. Click to use it."
+msgstr "Tesseract a lu ceci à la place. Cliquez pour l'utiliser."
+
+msgid "Tesseract reads every line and says how sure it is of each word. Lines with an unsure word, or a word not in the dictionary, are also read by nOCR, and Subtext keeps the reading with fewer words not in the dictionary (Tesseract's when they tie). Lines still in doubt can be reviewed. Without nOCR installed, it reads with Tesseract alone."
+msgstr "Tesseract lit chaque ligne et dit à quel point il est sûr de chaque mot. Les lignes avec un mot douteux, ou un mot absent du dictionnaire, sont aussi lues par nOCR, et Subtext garde la lecture qui a le moins de mots absents du dictionnaire (celle de Tesseract en cas d'égalité). Les lignes encore douteuses peuvent être révisées. Sans nOCR installé, il lit avec Tesseract seul."
+
+msgid "Tesseract reads the pictures with language data. Choose nOCR to read with Subtitle Edit instead, or both to have nOCR check the lines Tesseract is unsure of."
+msgstr "Tesseract lit les images avec des données de langue. Choisissez nOCR pour lire avec Subtitle Edit, ou les deux pour que nOCR vérifie les lignes dont Tesseract n'est pas sûr."
+
+msgid "That was the last one. Click Save to keep your changes."
+msgstr "C'était la dernière. Cliquez sur Enregistrer pour garder vos modifications."
+
+msgid "The line is right as it was read"
+msgstr "La ligne est correcte telle qu'elle a été lue"
+
+msgid "The picture for this line is no longer kept."
+msgstr "L'image de cette ligne n'est plus conservée."
+
+msgid "The spelling dictionary isn't available here, so only Tesseract's confidence counts. With Both, nOCR then never replaces Tesseract's reading."
+msgstr "Le dictionnaire orthographique n'est pas disponible ici, donc seule la confiance de Tesseract compte. Avec Les deux, nOCR ne remplace alors jamais la lecture de Tesseract."
+
+msgid "Tracks read as %1 use %2."
+msgstr "Les pistes lues en %1 utilisent %2."
+
+msgid "Use"
+msgstr "Utiliser"
+
+msgid "Use the other reading"
+msgstr "Utiliser l'autre lecture"
+
+msgid "Uses MediaFlo's spelling dictionary for the language being read, when it has one."
+msgstr "Utilise le dictionnaire orthographique de MediaFlo pour la langue lue, quand il en a un."
+
+msgid "Your changes aren't saved yet."
+msgstr "Vos modifications ne sont pas encore enregistrées."
+
+msgid "Your own"
+msgstr "Personnel"
+
+msgid "Your own training files"
+msgstr "Vos propres fichiers d'entraînement"
+
+msgid "how to train Tesseract 5"
+msgstr "comment entraîner Tesseract 5"
+
+msgid "nOCR databases"
+msgstr "Bases nOCR"
+
+msgid "nOCR databases are trained in Subtitle Edit's desktop app (Tools → OCR with nOCR, where you teach it letters), and Tesseract models with Tesseract's training tools (%1). Subtext doesn't train or change them: it uses them as they are."
+msgstr "Les bases nOCR s'entraînent dans l'application de bureau Subtitle Edit (Outils → OCR avec nOCR, où vous lui apprenez les lettres), et les modèles Tesseract avec les outils d'entraînement de Tesseract (%1). Subtext ne les entraîne ni ne les modifie : il les utilise tels quels."
+
+msgid "nOCR read this instead. Click to use it."
+msgstr "nOCR a lu ceci à la place. Cliquez pour l'utiliser."
+
+msgid "1 line"
+msgstr "1 ligne"
+
+msgid "1 line looks doubtful."
+msgstr "1 ligne semble douteuse."
+
+msgid "1 line still doubtful."
+msgstr "1 ligne encore douteuse."
+
+msgid "No doubtful lines."
+msgstr "Aucune ligne douteuse."
+
+msgid "No lines still doubtful."
+msgstr "Plus aucune ligne douteuse."
+
+msgid "Read {lines} with Tesseract."
+msgstr "{lines} lues avec Tesseract."
+
+msgid "Read {lines} with Tesseract. None needed a second look from nOCR."
+msgstr "{lines} lues avec Tesseract. Aucune n'a eu besoin d'un second avis de nOCR."
+
+msgid "Read {lines} with Tesseract. nOCR couldn't read this track ({reason}), so doubtful lines were kept as Tesseract read them."
+msgstr "{lines} lues avec Tesseract. nOCR n'a pas pu lire cette piste ({reason}), donc les lignes douteuses sont gardées comme Tesseract les a lues."
+
+msgid "Read {lines} with Tesseract. nOCR isn't installed, doubtful lines were kept as Tesseract read them."
+msgstr "{lines} lues avec Tesseract. nOCR n'est pas installé, les lignes douteuses sont gardées comme Tesseract les a lues."
+
+msgid "Read {lines}: {tesseract} by Tesseract, {checked} checked with nOCR ({changed} changed)."
+msgstr "{lines} lues : {tesseract} par Tesseract, {checked} vérifiées avec nOCR ({changed} modifiées)."
+
+msgid "Subtext has nothing to review for {name}."
+msgstr "Subtext n'a rien à réviser pour {name}."
+
+msgid "The language data for {name} was not found."
+msgstr "Les données de langue pour {name} sont introuvables."
+
+msgid "{names} isn't installed."
+msgstr "{names} n'est pas installé."
+
+msgid "{name} could not be read ({error})."
+msgstr "{name} n'a pas pu être lu ({error})."
+
+msgid "{name} is already installed from Subtitle Edit. Rename your file, such as MyFilm.nocr, and add it again."
+msgstr "{name} est déjà installé depuis Subtitle Edit. Renommez votre fichier, par exemple MonFilm.nocr, et ajoutez-le de nouveau."
+
+msgid "{name} is already installed from tessdata. Rename your file, such as {code}_custom.traineddata, and add it again."
+msgstr "{name} est déjà installé depuis tessdata. Renommez votre fichier, par exemple {code}_custom.traineddata, et ajoutez-le de nouveau."
+
+msgid "{name} is not Tesseract language data. Choose a .traineddata file."
+msgstr "{name} n'est pas une donnée de langue Tesseract. Choisissez un fichier .traineddata."
+
+msgid "{name} is not a language name. Write names joined with +, such as eng+eng_custom."
+msgstr "{name} n'est pas un nom de langue. Écrivez des noms reliés par +, par exemple eng+eng_custom."
+
+msgid "{name} is not an nOCR database. Choose a .nocr file."
+msgstr "{name} n'est pas une base nOCR. Choisissez un fichier .nocr."
+
+msgid "{name} is not the name of an nOCR database. Use letters, digits, - and _."
+msgstr "{name} n'est pas un nom de base nOCR. Utilisez des lettres, des chiffres, - et _."
+
+msgid "{n} lines"
+msgstr "{n} lignes"
+
+msgid "{n} lines look doubtful."
+msgstr "{n} lignes semblent douteuses."
+
+msgid "{n} lines still doubtful."
+msgstr "{n} lignes encore douteuses."
+
+#, qt-format
+msgid "Review %n doubtful lines"
+msgid_plural "Review %n doubtful lines"
+msgstr[0] "Réviser %n ligne douteuse"
+msgstr[1] "Réviser %n lignes douteuses"
+
+#, qt-format
+msgid "Save %n changes"
+msgid_plural "Save %n changes"
+msgstr[0] "Enregistrer %n modification"
+msgstr[1] "Enregistrer %n modifications"
+
+#, qt-format
+msgid "Saved %n lines."
+msgid_plural "Saved %n lines."
+msgstr[0] "%n ligne enregistrée."
+msgstr[1] "%n lignes enregistrées."
+
+#, qt-format
+msgid "Saved %n lines. %1 couldn't be placed because the file changed."
+msgid_plural "Saved %n lines. %1 couldn't be placed because the file changed."
+msgstr[0] "%n ligne enregistrée. %1 n'ont pas pu être placées car le fichier a changé."
+msgstr[1] "%n lignes enregistrées. %1 n'ont pas pu être placées car le fichier a changé."
