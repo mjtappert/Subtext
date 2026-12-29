@@ -25,6 +25,8 @@
 - **Advanced:** how sure a word must be, and whether the dictionary counts.
 - Available in French.
 
+- **"1 line", not "1 lines".** Counts in English read correctly with MediaFlo 1.20.3 or later, which reads the plugin's new English plural forms.
+
 ## 0.5.1
 
 - **One-click Tesseract language data, on every system.** **Languages…** in Subtext's settings lists Tesseract's
