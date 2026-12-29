@@ -115,6 +115,7 @@ class AnswerTests(unittest.TestCase):
         owner.plugin_dialogs = {"encoder": self.asking, "subtext": self.reading}
         owner.plugin_window = lambda folder: self.reading if Path(folder) == HERE else self.asking
         owner.send_plugin_files = lambda *args: MainWindow.send_plugin_files(owner, *args)
+        owner.broadcast_plugin_event = lambda *_args, **_kwargs: None
         self.asking.owner = self.reading.owner = owner
         MainWindow.set_plugins_isolated(owner, False)
         self.asking.setAcceptsFiles(True)
