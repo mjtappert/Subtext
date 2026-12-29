@@ -43,7 +43,7 @@ Rectangle {
         .filter(name => saved[name] === false).length + (ocrWorkers !== 1 ? 1 : 0)
 
     // Installing nOCR from Subtitle Edit's GitHub, or from files the user downloaded.
-    readonly property bool installing: action.running === true && (action.name || "").indexOf("nocr-") === 0
+    readonly property bool installing: action.running === true && ((action.name || "").indexOf("nocr-") === 0 || (action.name || "").indexOf("tess-") === 0)
     readonly property var installedHere: toolInfo.installed || ({ seconv: "", database: "", databases: [], release: "" })
     readonly property var downloadsFound: toolInfo.downloads || ({ seconv: "", databases: [] })
     readonly property bool needsSeconv: (toolInfo.seconv || "") === "" || seconvTooOld
@@ -60,6 +60,50 @@ Rectangle {
     property var nocrNote: ({ text: "", level: "good" })
     property string nocrAsked: ""
     property bool nocrStopping: false
+
+    // Installing Tesseract and its language data: the program (Windows installer, Homebrew, or a command to copy on Linux),
+    // and language data in Subtext's own tessdata folder.
+    readonly property var tessSetup: toolInfo.tesseractSetup || ({ system: "", oneClick: false, brew: "", linux: {}, downloads: { installer: "", languages: [] } })
+    readonly property var tessdataInfo: toolInfo.tessdata || ({ folder: "", languages: [], quality: "fast" })
+    readonly property string tessSystem: tessSetup.system || (Qt.platform.os === "windows" ? "windows" : Qt.platform.os === "osx" ? "macos" : "linux")
+    readonly property bool tesseractFound: (toolInfo.tesseract || "") !== ""
+    // Tesseract 3 has no LSTM engine, and the language data Subtext downloads are for 4 and 5.
+    readonly property bool tesseractOld: (toolInfo.version || "") !== "" && parseInt(toolInfo.version) < 4
+    readonly property var tessLinux: tessSetup.linux || ({})
+    readonly property string tessCommand: tessSystem === "macos"
+        ? "/bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\""
+        : (tessLinux.command || "")
+    readonly property string tessQuality: saved.tessQuality === "best" ? "best" : "fast"
+    readonly property var tessDownloads: tessSetup.downloads || ({ installer: "", languages: [] })
+    readonly property var tessDownloadsToInstall: [].concat(!tesseractFound && tessDownloads.installer ? [tessDownloads.installer] : [])
+                                                   .concat(tessDownloads.languages || [])
+    property bool tessManagerOpen: false
+    property var tessList: []
+    property var tessPicked: ({})
+    property var tessPreselected: []
+    property var tessOutdated: []
+    property bool tessProgramNewer: false
+    property string tessFilter: ""
+    property var tessNote: ({ text: "", level: "good" })
+    property string tessAsked: ""
+    property bool tessStopping: false
+    readonly property var tessRows: {
+        const have = {}
+        for (const entry of tessdataInfo.languages || [])
+            have[entry.code] = entry
+        const rows = tessList.map(entry => ({ code: entry.code, name: entry.name, size: have[entry.code] ? have[entry.code].size : entry.size,
+                                              installed: have[entry.code] !== undefined }))
+        for (const entry of tessdataInfo.languages || [])
+            if (!tessList.some(listed => listed.code === entry.code))
+                rows.push({ code: entry.code, name: entry.name, size: entry.size, installed: true })
+        const wanted = tessFilter.trim().toLowerCase()
+        // Installed languages first; the sort is made stable by the place each row had.
+        return rows.map((row, place) => Object.assign({ place: place }, row))
+                   .filter(row => wanted === "" || row.name.toLowerCase().indexOf(wanted) >= 0 || row.code.toLowerCase().indexOf(wanted) >= 0)
+                   .sort((a, b) => a.installed === b.installed ? a.place - b.place : a.installed ? -1 : 1)
+    }
+    readonly property var tessPickedCodes: Object.keys(tessPicked).filter(code => tessPicked[code] === true)
+    readonly property real tessPickedSize: tessRows.reduce((sum, row) => sum + (tessPicked[row.code] === true && !row.installed ? row.size : 0), 0)
 
     property bool showSettings: false
     property var toolInfo: ({ ffmpeg: "", ffprobe: "", tesseract: "", languages: [], seconv: "", seconvVersion: "", nocrDatabase: "" })
@@ -676,6 +720,162 @@ Rectangle {
             nocrNote = { text: qsTr("Subtext is busy. Try again in a moment."), level: "warning" }
     }
 
+    // A numbered list as rich text, like the nOCR help.
+    function numbered(items) {
+        return "<ol style='margin-top:0px;margin-bottom:0px;margin-left:16px;-qt-list-indent:0'>"
+            + items.map(item => "<li>" + item + "</li>").join("") + "</ol>"
+    }
+
+    readonly property string guideLink: "<a href='" + (tessSetup.guide || "https://tesseract-ocr.github.io/tessdoc/Installation.html") + "'>" + qsTr("Tesseract install guide") + "</a>"
+
+    // The exact steps for this system, as the nOCR help gives its own.
+    readonly property var tesseractSteps: {
+        const languages = qsTr("Open <b>Languages…</b> below and click <b>Install selected</b> for each language your videos need. Subtext ticks the ones it thinks you need.")
+        const done = qsTr("Read your subtitles as usual.")
+        if (tessSystem === "windows")
+            return [qsTr("Click <b>Download and install Tesseract</b>. Subtext gets the installer (about 50 MB) from UB Mannheim, who build Tesseract for Windows, and installs it for you. Windows may ask for permission: click Yes."),
+                    qsTr("Wait until it says Installed. Subtext finds Tesseract by itself."), languages, done]
+        if (tessSystem === "macos" && tessSetup.brew)
+            return [qsTr("Click <b>Install with Homebrew</b>. Subtext runs brew install tesseract in the background and shows what it prints. It can take a few minutes."),
+                    qsTr("Wait until it says Installed."), languages, done]
+        if (tessSystem === "macos")
+            return [qsTr("Open the Terminal app. Homebrew, from %1, is the usual way to install programs on a Mac.").arg("<a href='https://brew.sh'>brew.sh</a>"),
+                    qsTr("Click <b>Copy</b> below, paste the command in Terminal, press Return, and follow what it says."),
+                    qsTr("Click <b>Check again</b>. A button to install Tesseract appears."), languages, done]
+        if (tessLinux.command)
+            return [qsTr("Open a terminal."),
+                    qsTr("Click <b>Copy</b> below, paste the command in the terminal, and press Enter. It asks for your password."),
+                    qsTr("Click <b>Check again</b>."), languages, done]
+        return [qsTr("Install the <b>tesseract</b> package with your system's package manager. See the %1.").arg(guideLink),
+                qsTr("Click <b>Check again</b>."), languages, done]
+    }
+
+    // What Linux needs besides the command: its language packages, or why there is no command.
+    readonly property string tessSystemNote: {
+        if (tessSystem !== "linux")
+            return ""
+        if (tessLinux.sealed)
+            return qsTr("This system keeps its programs apart from the system, so the usual package command may not apply. Look in the %1 for yours.").arg(guideLink)
+        if (!tessLinux.family)
+            return ""
+        return tessLinux.language
+            ? qsTr("On %1, language data are separate packages named %2. Subtext can install languages itself instead, as shown below.")
+                .arg(tessLinux.name || "").arg("<b>" + tessLinux.language.replace("{code}", "&lt;code&gt;") + "</b>")
+            : qsTr("On %1, language data are separate packages. Subtext can install languages itself instead, as shown below.").arg(tessLinux.name || "")
+    }
+
+    function sizeText(bytes) {
+        return bytes >= 1048576 ? qsTr("%1 MB").arg((bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0)) : qsTr("%1 KB").arg(Math.max(1, Math.round(bytes / 1024)))
+    }
+
+    function startTess(name, options) {
+        tessStopping = false
+        tessNote = { text: "", level: "good" }
+        if (host.runAction(name, Object.assign({ tesseract: saved.tesseract || "", quality: tessQuality }, options)))
+            tessAsked = name
+        else
+            tessNote = { text: qsTr("Subtext is busy. Try again in a moment."), level: "warning" }
+    }
+
+    function loadLanguages() {
+        startTess("tess-languages", { defaultLanguage: mediafloLanguage, fallbackLanguage: fallbackLanguage })
+    }
+
+    function toggleLanguages() {
+        tessManagerOpen = !tessManagerOpen
+        if (tessManagerOpen && tessList.length === 0 && !action.running && supported)
+            loadLanguages()
+    }
+
+    function chooseQuality(quality) {
+        saveSetting("tessQuality", quality)
+        tessList = []
+        tessPicked = {}
+        tessOutdated = []
+        if (tessManagerOpen && !action.running)
+            Qt.callLater(loadLanguages)
+    }
+
+    function pickLanguage(code, on) {
+        const next = Object.assign({}, tessPicked)
+        next[code] = on
+        tessPicked = next
+    }
+
+    function installPickedLanguages() {
+        startTess("tess-install-languages", { languages: tessPickedCodes.filter(code => tessRows.some(row => row.code === code && !row.installed)) })
+    }
+
+    function updateLanguages() {
+        startTess("tess-install-languages", { languages: tessOutdated })
+    }
+
+    function chooseTesseractFile() {
+        const chosen = host.chooseFile(tessSystem === "windows" ? qsTr("Choose the Tesseract installer (.exe) or a .traineddata file")
+                                                                 : qsTr("Choose a .traineddata file"),
+                                       (tessDownloads.installer || (tessDownloads.languages || [])[0] || "") || "~")
+        if (chosen)
+            startTess("tess-install-files", { files: [chosen] })
+    }
+
+    function copyCommand(edit) {
+        edit.selectAll()
+        edit.copy()
+        edit.deselect()
+        if (typeof host.showMessage === "function")
+            host.showMessage(qsTr("Copied the command."), "good", 3000)
+    }
+
+    // Called once when a Tesseract install, check, or listing started here is over.
+    function tessFinished() {
+        const asked = tessAsked
+        tessAsked = ""
+        if (typeof host.setActivity === "function")
+            host.setActivity("")
+        if (!action.ok) {
+            tessNote = { text: action.text, level: tessStopping || action.text === qsTr("Stopped.") ? "warning" : "bad" }
+            return
+        }
+        let answer = {}
+        try {
+            answer = JSON.parse(action.text)
+        } catch (error) {}
+        if (asked === "tess-languages") {
+            tessList = answer.languages || []
+            tessPreselected = answer.preselected || []
+            const picked = {}
+            for (const code of tessPreselected)
+                picked[code] = true
+            tessPicked = picked
+        } else if (asked === "tess-check") {
+            const languages = answer.languages || {}
+            const program = answer.program || {}
+            tessOutdated = languages.outdated || []
+            tessProgramNewer = program.newer === true
+            const parts = []
+            if (tessProgramNewer)
+                parts.push(qsTr("A newer Tesseract is available: %1, and you have %2.").arg(program.latest || "?").arg(program.installed || "?"))
+            if (tessOutdated.length > 0)
+                parts.push(qsTr("%n language files have an update. Open Languages and click Update.", "", tessOutdated.length))
+            tessNote = parts.length > 0 ? { text: parts.join(" "), level: "warning" }
+                : { text: tessSetup.oneClick ? qsTr("Tesseract and the languages Subtext installed are the newest.")
+                                             : qsTr("The languages Subtext installed are the newest. Your system's packages keep Tesseract itself current."), level: "good" }
+        } else if (asked === "tess-remove-languages") {
+            refreshTools()
+        } else {
+            const parts = []
+            if (answer.program)
+                parts.push(answer.version ? qsTr("Tesseract %1").arg(answer.version) : qsTr("Tesseract"))
+            for (const code of answer.languages || [])
+                parts.push(code)
+            host.showMessage(qsTr("Installed %1.").arg(parts.join(" · ")), "good", 3500)
+            tessPicked = {}
+            tessOutdated = []
+            tessProgramNewer = false
+            refreshTools()
+        }
+    }
+
     function chooseDownloadedFile() {
         const chosen = host.chooseFile(qsTr("Choose the SeConv download (.zip or .tar.gz), the seconv program, or a .nocr file"),
                                        (downloadsFound.seconv || (downloadsFound.databases || [])[0] || "") || "~")
@@ -690,7 +890,7 @@ Rectangle {
         if (typeof host.setActivity === "function")
             host.setActivity("")
         if (!action.ok) {
-            nocrNote = { text: action.text, level: nocrStopping || action.text === "Stopped." ? "warning" : "bad" }
+            nocrNote = { text: action.text, level: nocrStopping || action.text === qsTr("Stopped.") ? "warning" : "bad" }
             return
         }
         let answer = {}
@@ -720,6 +920,8 @@ Rectangle {
     onActionChanged: {
         if (nocrAsked !== "" && !action.running && (action.name || "") === nocrAsked) {
             nocrFinished()
+        } else if (tessAsked !== "" && !action.running && (action.name || "") === tessAsked) {
+            tessFinished()
         } else if (installing) {
             Qt.callLater(showInstallActivity)
         }
@@ -753,7 +955,7 @@ Rectangle {
 
     function showInstallActivity() {
         if (installing && typeof host.setActivity === "function")
-            host.setActivity(action.text || qsTr("Installing nOCR"), action.progress >= 0 ? action.progress : -1)
+            host.setActivity(action.text || (usesNocr ? qsTr("Installing nOCR") : qsTr("Installing Tesseract")), action.progress >= 0 ? action.progress : -1)
     }
 
     function showActivity() {
@@ -1084,6 +1286,7 @@ Rectangle {
                 onClicked: root.showSettings = !root.showSettings
             }
             AboutButton {
+                id: aboutButton
                 objectName: "subtextAbout"
                 license: "MIT"
                 Text {
@@ -1094,6 +1297,7 @@ Rectangle {
                     text: qsTr("Reads Blu-ray (PGS) and DVD (VobSub) picture subtitles and saves them as SRT files beside the video.")
                 }
                 Text {
+                    id: tesseractCredit
                     objectName: "tesseractCredit"
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
@@ -1101,13 +1305,26 @@ Rectangle {
                     linkColor: theme.accent
                     font.pixelSize: 12
                     textFormat: Text.StyledText
-                    text: root.usesNocr
-                        ? qsTr("Text is read with %1 (%2), free software under the MIT License. Subtitle Edit is installed separately and is not included with Subtext.")
-                            .arg(root.toolInfo.seconvVersion ? qsTr("nOCR in Subtitle Edit %1").arg(root.toolInfo.seconvVersion) : qsTr("nOCR in Subtitle Edit"))
-                            .arg("<a href='https://github.com/SubtitleEdit/subtitleedit'>github.com/SubtitleEdit/subtitleedit</a>")
-                        : qsTr("Text is read with %1 (%2), free software under the Apache License 2.0. Tesseract is installed separately and is not included with Subtext.")
-                            .arg(root.toolInfo.version ? qsTr("Tesseract OCR %1").arg(root.toolInfo.version) : qsTr("Tesseract OCR"))
-                            .arg("<a href='https://github.com/tesseract-ocr/tesseract'>github.com/tesseract-ocr/tesseract</a>")
+                    text: qsTr("Text is read with %1 (%2), free software under the Apache License 2.0, or with %3 (%4), free software under the MIT License (Subtitle Edit 5 and later). Neither is included with Subtext; each is installed separately.")
+                        .arg(root.toolInfo.version ? qsTr("Tesseract OCR %1").arg(root.toolInfo.version) : qsTr("Tesseract OCR"))
+                        .arg("<a href='https://github.com/tesseract-ocr/tesseract'>github.com/tesseract-ocr/tesseract</a>")
+                        .arg(root.toolInfo.seconvVersion ? qsTr("nOCR in Subtitle Edit %1").arg(root.toolInfo.seconvVersion) : qsTr("nOCR in Subtitle Edit"))
+                        .arg("<a href='https://github.com/SubtitleEdit/subtitleedit'>github.com/SubtitleEdit/subtitleedit</a>")
+                    onLinkActivated: link => Qt.openUrlExternally(link)
+                    HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                }
+                Text {
+                    id: tessdataCredit
+                    objectName: "tessdataCredit"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: theme.muted
+                    linkColor: theme.accent
+                    font.pixelSize: 12
+                    textFormat: Text.StyledText
+                    text: qsTr("Tesseract's language data come from %1 and %2 (Apache License 2.0).")
+                        .arg("<a href='https://github.com/tesseract-ocr/tessdata_fast'>github.com/tesseract-ocr/tessdata_fast</a>")
+                        .arg("<a href='https://github.com/tesseract-ocr/tessdata_best'>tessdata_best</a>")
                     onLinkActivated: link => Qt.openUrlExternally(link)
                     HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
                 }
@@ -1496,6 +1713,354 @@ Rectangle {
                             text: qsTr("nOCR is part of Subtitle Edit 5 or later (MIT license). It is installed separately and is not included with Subtext. The files come from Subtitle Edit's GitHub.")
                         }
                     }
+                    // Tesseract: the program for this system, and its language data in Subtext's own folder.
+                    ColumnLayout {
+                        objectName: "tesseractInstall"
+                        Layout.fillWidth: true
+                        visible: !root.usesNocr
+                        spacing: 8
+
+                        Hint {
+                            objectName: "tesseractHelp"
+                            Layout.fillWidth: true
+                            visible: !root.tesseractFound
+                            color: theme.text
+                            linkColor: theme.accent
+                            textFormat: Text.RichText
+                            text: root.numbered(root.tesseractSteps)
+                            onLinkActivated: link => Qt.openUrlExternally(link)
+                        }
+                        // The command to run, with a button that copies it: Linux, and Homebrew's own installer on a Mac without it.
+                        RowLayout {
+                            objectName: "tesseractCommandRow"
+                            Layout.fillWidth: true
+                            visible: !root.tesseractFound && root.tessCommand !== "" && (root.tessSystem === "linux" || (root.tessSystem === "macos" && !root.tessSetup.brew))
+                            spacing: 8
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: commandText.implicitHeight + 16
+                                radius: 6 * theme.corner
+                                color: theme.raised
+                                border.width: 1
+                                border.color: theme.border
+                                TextEdit {
+                                    id: commandText
+                                    objectName: "tesseractCommand"
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    readOnly: true
+                                    selectByMouse: true
+                                    wrapMode: TextEdit.Wrap
+                                    text: root.tessCommand
+                                    color: theme.text
+                                    font.family: "monospace"
+                                    font.pixelSize: 12
+                                    Accessible.name: qsTr("Command")
+                                }
+                            }
+                            ActionButton {
+                                objectName: "tesseractCopyButton"
+                                text: qsTr("Copy")
+                                iconName: "export"
+                                onClicked: root.copyCommand(commandText)
+                            }
+                        }
+                        Hint {
+                            objectName: "tesseractSystemNote"
+                            Layout.fillWidth: true
+                            visible: !root.tesseractFound && root.tessSystem === "linux" && root.tessSystemNote !== ""
+                            linkColor: theme.accent
+                            textFormat: Text.StyledText
+                            text: root.tessSystemNote
+                            onLinkActivated: link => Qt.openUrlExternally(link)
+                        }
+                        Hint {
+                            objectName: "tesseractOld"
+                            Layout.fillWidth: true
+                            visible: root.tesseractOld
+                            color: theme.bad
+                            text: qsTr("Found Tesseract %1. Subtext's language data need Tesseract 4 or later, so update Tesseract.").arg(root.toolInfo.version || "")
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            ActionButton {
+                                objectName: "tesseractInstallButton"
+                                visible: !root.tesseractFound && root.tessSetup.oneClick === true
+                                text: root.tessSystem === "windows" ? qsTr("Download and install Tesseract") : qsTr("Install with Homebrew")
+                                iconName: "import"
+                                primary: true
+                                enabled: !root.action.running && root.supported
+                                onClicked: root.startTess("tess-install-program", { update: false })
+                            }
+                            ActionButton {
+                                objectName: "tesseractRecheckButton"
+                                visible: !root.tesseractFound && root.tessSetup.oneClick !== true
+                                text: qsTr("Check again")
+                                iconName: "refresh"
+                                primary: true
+                                enabled: !root.action.running && root.supported
+                                onClicked: root.refreshTools()
+                            }
+                            ActionButton {
+                                objectName: "tesseractUpdateButton"
+                                visible: root.tesseractFound && root.tessSetup.oneClick === true && root.tessProgramNewer
+                                text: root.tessSystem === "windows" ? qsTr("Update Tesseract") : qsTr("Update with Homebrew")
+                                iconName: "import"
+                                primary: true
+                                enabled: !root.action.running && root.supported
+                                onClicked: root.startTess("tess-install-program", { update: true })
+                            }
+                            ActionButton {
+                                objectName: "tesseractCheckButton"
+                                visible: root.tesseractFound
+                                text: qsTr("Check for update")
+                                iconName: "refresh"
+                                enabled: !root.action.running && root.supported
+                                onClicked: root.startTess("tess-check", {})
+                            }
+                            ActionButton {
+                                objectName: "tesseractFilesButton"
+                                text: qsTr("Install from downloaded files…")
+                                iconName: "folder"
+                                enabled: !root.action.running && root.supported
+                                onClicked: root.chooseTesseractFile()
+                            }
+                        }
+                        ActionButton {
+                            objectName: "tesseractDownloadsButton"
+                            Layout.fillWidth: true
+                            visible: root.tessDownloadsToInstall.length > 0
+                            text: root.tessDownloadsToInstall.length > 2
+                                ? qsTr("Install %1 files from Downloads").arg(root.tessDownloadsToInstall.length)
+                                : root.tessDownloadsToInstall.length > 1
+                                ? qsTr("Install %1 and %2 from Downloads").arg(root.fileName(root.tessDownloadsToInstall[0])).arg(root.fileName(root.tessDownloadsToInstall[1]))
+                                : qsTr("Install %1 from Downloads").arg(root.fileName(root.tessDownloadsToInstall[0] || ""))
+                            iconName: "import"
+                            enabled: !root.action.running && root.supported
+                            onClicked: root.startTess("tess-install-files", { files: root.tessDownloadsToInstall })
+                        }
+                        Hint {
+                            objectName: "tesseractStatus"
+                            Layout.fillWidth: true
+                            visible: !root.installing
+                            color: root.tesseractFound ? theme.good : theme.bad
+                            text: root.tesseractFound
+                                ? (root.toolInfo.version ? qsTr("Found Tesseract %1 at %2.").arg(root.toolInfo.version).arg(root.toolInfo.tesseract)
+                                                         : qsTr("Found Tesseract at %1.").arg(root.toolInfo.tesseract))
+                                  + " " + qsTr("Languages installed: %1.").arg((root.toolInfo.languages || []).join(", ") || qsTr("none"))
+                                : qsTr("Tesseract was not found.")
+                        }
+                        ColumnLayout {
+                            objectName: "tesseractLanguages"
+                            Layout.fillWidth: true
+                            spacing: 8
+                            ActionButton {
+                                objectName: "tesseractLanguagesButton"
+                                text: root.tessManagerOpen ? qsTr("Hide languages") : qsTr("Languages…")
+                                iconName: root.tessManagerOpen ? "collapse" : "expand"
+                                enabled: root.supported
+                                onClicked: root.toggleLanguages()
+                            }
+                            ColumnLayout {
+                                objectName: "tesseractLanguageManager"
+                                Layout.fillWidth: true
+                                visible: root.tessManagerOpen
+                                spacing: 8
+                                Hint {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Subtext keeps the language data it installs in %1. Languages from your system's packages keep working.").arg(root.tessdataInfo.folder || "")
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Text {
+                                        text: qsTr("Quality")
+                                        color: theme.muted
+                                        font.pixelSize: 12
+                                    }
+                                    FormSelect {
+                                        objectName: "tessQuality"
+                                        Layout.fillWidth: true
+                                        enabled: !root.action.running
+                                        model: [{ text: qsTr("Fast (smaller, default)"), value: "fast" },
+                                                { text: qsTr("Best (more accurate, larger)"), value: "best" }]
+                                        currentIndex: root.tessQuality === "best" ? 1 : 0
+                                        onActivated: root.chooseQuality(currentValue)
+                                    }
+                                }
+                                FormTextField {
+                                    objectName: "tessFilter"
+                                    Layout.fillWidth: true
+                                    placeholderText: qsTr("Find a language")
+                                    text: root.tessFilter
+                                    onTextEdited: root.tessFilter = text
+                                }
+                                Hint {
+                                    objectName: "tessListEmpty"
+                                    Layout.fillWidth: true
+                                    visible: root.tessList.length === 0 && !(root.installing && root.tessAsked === "tess-languages")
+                                    text: qsTr("The list of languages comes from GitHub. Click Load the list when you are online.")
+                                }
+                                ActionButton {
+                                    objectName: "tessLoadButton"
+                                    visible: root.tessList.length === 0
+                                    text: qsTr("Load the list")
+                                    iconName: "refresh"
+                                    enabled: !root.action.running && root.supported
+                                    onClicked: root.loadLanguages()
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: Math.min(260, Math.max(48, root.tessRows.length * 36 + 8))
+                                    visible: root.tessRows.length > 0
+                                    color: "transparent"
+                                    radius: 6 * theme.corner
+                                    border.width: 1
+                                    border.color: theme.border
+                                    clip: true
+                                    ListView {
+                                        id: tessListView
+                                        objectName: "tesseractLanguageList"
+                                        anchors.fill: parent
+                                        anchors.margins: 4
+                                        clip: true
+                                        boundsBehavior: Flickable.StopAtBounds
+                                        model: root.tessRows
+                                        ScrollBar.vertical: MediaScrollBar {}
+                                        FastWheel { flickable: tessListView }
+                                        delegate: RowLayout {
+                                            id: languageRow
+                                            required property var modelData
+                                            width: tessListView.width - 14
+                                            height: 36
+                                            spacing: 8
+                                            TrackCheckBox {
+                                                Layout.fillWidth: true
+                                                text: languageRow.modelData.name + " (" + languageRow.modelData.code + ")"
+                                                enabled: !languageRow.modelData.installed && !root.action.running
+                                                shownState: languageRow.modelData.installed || root.tessPicked[languageRow.modelData.code] === true ? Qt.Checked : Qt.Unchecked
+                                                onChosen: on => root.pickLanguage(languageRow.modelData.code, on)
+                                            }
+                                            Text {
+                                                Layout.preferredWidth: 60
+                                                horizontalAlignment: Text.AlignRight
+                                                text: languageRow.modelData.size > 0 ? root.sizeText(languageRow.modelData.size) : ""
+                                                color: theme.muted
+                                                font.pixelSize: 12
+                                            }
+                                            Text {
+                                                Layout.preferredWidth: 64
+                                                text: languageRow.modelData.installed ? qsTr("Installed") : ""
+                                                color: theme.good
+                                                font.pixelSize: 12
+                                            }
+                                            ActionButton {
+                                                Layout.preferredWidth: 124
+                                                Layout.preferredHeight: 28
+                                                opacity: languageRow.modelData.installed ? 1 : 0
+                                                enabled: languageRow.modelData.installed && !root.action.running && root.supported
+                                                text: qsTr("Remove")
+                                                iconName: "trash"
+                                                Accessible.name: qsTr("Remove %1").arg(languageRow.modelData.name)
+                                                onClicked: root.startTess("tess-remove-languages", { languages: [languageRow.modelData.code] })
+                                            }
+                                        }
+                                    }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    ActionButton {
+                                        objectName: "tessInstallSelected"
+                                        text: root.tessPickedSize > 0 ? qsTr("Install selected (%1)").arg(root.sizeText(root.tessPickedSize)) : qsTr("Install selected")
+                                        iconName: "import"
+                                        primary: true
+                                        enabled: !root.action.running && root.supported && root.tessPickedSize > 0
+                                        onClicked: root.installPickedLanguages()
+                                    }
+                                    ActionButton {
+                                        objectName: "tessUpdateLanguages"
+                                        visible: root.tessOutdated.length > 0
+                                        text: qsTr("Update %n languages", "", root.tessOutdated.length)
+                                        iconName: "refresh"
+                                        enabled: !root.action.running && root.supported
+                                        onClicked: root.updateLanguages()
+                                    }
+                                    ActionButton {
+                                        objectName: "tessCheckLanguages"
+                                        text: qsTr("Check for update")
+                                        iconName: "refresh"
+                                        enabled: !root.action.running && root.supported && (root.tessdataInfo.languages || []).length > 0
+                                        onClicked: root.startTess("tess-check", {})
+                                    }
+                                }
+                            }
+                        }
+                        ColumnLayout {
+                            objectName: "tessProgress"
+                            Layout.fillWidth: true
+                            visible: root.installing && (root.action.name || "").indexOf("tess-") === 0
+                            spacing: 6
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                MediaProgressBar {
+                                    Layout.fillWidth: true
+                                    from: 0
+                                    to: 1
+                                    value: Math.max(0, root.action.progress)
+                                    indeterminate: root.action.progress < 0
+                                    Accessible.name: qsTr("Installing Tesseract")
+                                }
+                                ActionButton {
+                                    objectName: "tessStop"
+                                    text: qsTr("Stop")
+                                    iconName: "stop"
+                                    onClicked: {
+                                        root.tessStopping = true
+                                        root.host.cancelAction()
+                                    }
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.action.text
+                                color: theme.muted
+                                font.pixelSize: 12
+                                elide: Text.ElideRight
+                            }
+                        }
+                        Hint {
+                            objectName: "tesseractNote"
+                            Layout.fillWidth: true
+                            visible: root.tessNote.text !== "" && !root.installing
+                            color: root.tessNote.level === "bad" ? theme.bad : root.tessNote.level === "warning" ? theme.warning : theme.good
+                            text: root.tessNote.text
+                        }
+                        Hint {
+                            objectName: "tesseractManual"
+                            Layout.fillWidth: true
+                            visible: !root.tesseractFound
+                            linkColor: theme.accent
+                            textFormat: Text.StyledText
+                            text: (root.tessSystem === "windows"
+                                ? qsTr("Or download the installer yourself from the %1 page, then click Install from downloaded files. ")
+                                    .arg("<a href='https://github.com/UB-Mannheim/tesseract/releases'>" + qsTr("Tesseract for Windows") + "</a>")
+                                : qsTr("See the %1 for other ways to install it. ")
+                                    .arg("<a href='" + (root.tessSetup.guide || "https://tesseract-ocr.github.io/tessdoc/Installation.html") + "'>" + qsTr("Tesseract install guide") + "</a>"))
+                                + qsTr("Language files (.traineddata) come from %1 and %2; Subtext also finds them in your Downloads folder.")
+                                    .arg("<a href='https://github.com/tesseract-ocr/tessdata_fast'>tessdata_fast</a>")
+                                    .arg("<a href='https://github.com/tesseract-ocr/tessdata_best'>tessdata_best</a>")
+                            onLinkActivated: link => Qt.openUrlExternally(link)
+                            HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                        }
+                        Hint {
+                            objectName: "tesseractAttribution"
+                            Layout.fillWidth: true
+                            text: qsTr("Tesseract OCR is free software under the Apache License 2.0. It is installed separately and is not included with Subtext. On Windows the installer comes from UB Mannheim, which builds Tesseract for Windows.")
+                        }
+                    }
                     Labeled {
                         visible: !root.usesNocr
                         Layout.fillWidth: true
@@ -1521,30 +2086,6 @@ Rectangle {
                                 }
                             }
                         }
-                    }
-                    Hint {
-                        Layout.fillWidth: true
-                        visible: !root.usesNocr && root.toolInfo.tesseract !== ""
-                        text: qsTr("Languages installed: %1.").arg(root.toolInfo.languages.join(", ") || qsTr("none"))
-                    }
-                    Hint {
-                        objectName: "tesseractInstall"
-                        visible: !root.usesNocr
-                        Layout.fillWidth: true
-                        color: root.toolInfo.tesseract ? theme.muted : theme.bad
-                        linkColor: theme.accent
-                        textFormat: Text.StyledText
-                        readonly property string howTo: Qt.platform.os === "windows"
-                            ? qsTr("On Windows, download the installer and tick the languages you need while installing. See %1.")
-                                .arg("<a href='https://github.com/stweil/tesseract/wiki'>" + qsTr("Tesseract for Windows") + "</a>")
-                            : Qt.platform.os === "osx"
-                            ? qsTr("On macOS, run <b>brew install tesseract tesseract-lang</b>. See %1.")
-                                .arg("<a href='https://tesseract-ocr.github.io/tessdoc/Installation.html'>" + qsTr("Tesseract install guide") + "</a>")
-                            : qsTr("On Linux, install the <b>tesseract</b> package and a language package for each language, such as <b>tesseract-ocr-fra</b> or <b>tesseract-data-fra</b>. See %1.")
-                                .arg("<a href='https://tesseract-ocr.github.io/tessdoc/Installation.html'>" + qsTr("Tesseract install guide") + "</a>")
-                        text: root.toolInfo.tesseract ? howTo : qsTr("Tesseract was not found. Install it, or choose it above.") + " " + howTo
-                        onLinkActivated: link => Qt.openUrlExternally(link)
-                        HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
                     }
                     Labeled {
                         visible: root.usesNocr

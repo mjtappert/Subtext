@@ -789,3 +789,772 @@ msgid "%n nOCR databases are available. Choose one to download."
 msgid_plural "%n nOCR databases are available. Choose one to download."
 msgstr[0] "%n base de données nOCR est disponible. Choisissez-en une à télécharger."
 msgstr[1] "%n bases de données nOCR sont disponibles. Choisissez-en une à télécharger."
+
+msgid "%1 KB"
+msgstr "%1 Ko"
+
+msgid "%1 MB"
+msgstr "%1 Mo"
+
+msgid "A newer Tesseract is available: %1, and you have %2."
+msgstr "Une version plus récente de Tesseract est disponible : %1, et vous avez la %2."
+
+msgid "Best (more accurate, larger)"
+msgstr "Meilleure (plus précise, plus volumineuse)"
+
+msgid "Check again"
+msgstr "Vérifier à nouveau"
+
+msgid "Choose a .traineddata file"
+msgstr "Choisissez un fichier .traineddata"
+
+msgid "Choose the Tesseract installer (.exe) or a .traineddata file"
+msgstr "Choisissez l’installateur de Tesseract (.exe) ou un fichier .traineddata"
+
+msgid "Click <b>Check again</b>."
+msgstr "Cliquez sur <b>Vérifier à nouveau</b>."
+
+msgid "Click <b>Check again</b>. A button to install Tesseract appears."
+msgstr "Cliquez sur <b>Vérifier à nouveau</b>. Un bouton pour installer Tesseract apparaît."
+
+msgid "Click <b>Copy</b> below, paste the command in Terminal, press Return, and follow what it says."
+msgstr "Cliquez sur <b>Copier</b> ci-dessous, collez la commande dans le Terminal, appuyez sur Entrée et suivez ses indications."
+
+msgid "Click <b>Copy</b> below, paste the command in the terminal, and press Enter. It asks for your password."
+msgstr "Cliquez sur <b>Copier</b> ci-dessous, collez la commande dans le terminal et appuyez sur Entrée. Il demande votre mot de passe."
+
+msgid "Click <b>Download and install Tesseract</b>. Subtext gets the installer (about 50 MB) from UB Mannheim, who build Tesseract for Windows, and installs it for you. Windows may ask for permission: click Yes."
+msgstr "Cliquez sur <b>Télécharger et installer Tesseract</b>. Subtext récupère l’installateur (environ 50 Mo) auprès de l’UB Mannheim, qui construit Tesseract pour Windows, et l’installe pour vous. Windows peut demander une autorisation : cliquez sur Oui."
+
+msgid "Click <b>Install with Homebrew</b>. Subtext runs brew install tesseract in the background and shows what it prints. It can take a few minutes."
+msgstr "Cliquez sur <b>Installer avec Homebrew</b>. Subtext lance brew install tesseract en arrière-plan et affiche ce qu’il écrit. Cela peut prendre quelques minutes."
+
+msgid "Command"
+msgstr "Commande"
+
+msgid "Copied the command."
+msgstr "Commande copiée."
+
+msgid "Copy"
+msgstr "Copier"
+
+msgid "Download and install Tesseract"
+msgstr "Télécharger et installer Tesseract"
+
+msgid "Fast (smaller, default)"
+msgstr "Rapide (plus petite, par défaut)"
+
+msgid "Find a language"
+msgstr "Chercher une langue"
+
+msgid "Found Tesseract %1 at %2."
+msgstr "Tesseract %1 trouvé dans %2."
+
+msgid "Found Tesseract %1. Subtext's language data need Tesseract 4 or later, so update Tesseract."
+msgstr "Tesseract %1 trouvé. Les données de langue de Subtext demandent Tesseract 4 ou plus récent : mettez Tesseract à jour."
+
+msgid "Found Tesseract at %1."
+msgstr "Tesseract trouvé dans %1."
+
+msgid "Hide languages"
+msgstr "Masquer les langues"
+
+msgid "Install %1 files from Downloads"
+msgstr "Installer %1 fichiers depuis Téléchargements"
+
+msgid "Install selected"
+msgstr "Installer la sélection"
+
+msgid "Install selected (%1)"
+msgstr "Installer la sélection (%1)"
+
+msgid "Install the <b>tesseract</b> package with your system's package manager. See the %1."
+msgstr "Installez le paquet <b>tesseract</b> avec le gestionnaire de paquets de votre système. Voir le %1."
+
+msgid "Install with Homebrew"
+msgstr "Installer avec Homebrew"
+
+msgid "Installed"
+msgstr "Installé"
+
+msgid "Installing Tesseract"
+msgstr "Installation de Tesseract"
+
+msgid "Language files (.traineddata) come from %1 and %2; Subtext also finds them in your Downloads folder."
+msgstr "Les fichiers de langue (.traineddata) viennent de %1 et %2 ; Subtext les trouve aussi dans votre dossier Téléchargements."
+
+msgid "Languages…"
+msgstr "Langues…"
+
+msgid "Load the list"
+msgstr "Charger la liste"
+
+msgid "On %1, language data are separate packages named %2. Subtext can install languages itself instead, as shown below."
+msgstr "Sous %1, les données de langue sont des paquets séparés nommés %2. Subtext peut installer lui-même les langues, comme indiqué ci-dessous."
+
+msgid "On %1, language data are separate packages. Subtext can install languages itself instead, as shown below."
+msgstr "Sous %1, les données de langue sont des paquets séparés. Subtext peut installer lui-même les langues, comme indiqué ci-dessous."
+
+msgid "Open <b>Languages…</b> below and click <b>Install selected</b> for each language your videos need. Subtext ticks the ones it thinks you need."
+msgstr "Ouvrez <b>Langues…</b> ci-dessous et cliquez sur <b>Installer la sélection</b> pour chaque langue dont vos vidéos ont besoin. Subtext coche celles qui lui semblent utiles."
+
+msgid "Open a terminal."
+msgstr "Ouvrez un terminal."
+
+msgid "Open the Terminal app. Homebrew, from %1, is the usual way to install programs on a Mac."
+msgstr "Ouvrez l’application Terminal. Homebrew, de %1, est la façon habituelle d’installer des programmes sur un Mac."
+
+msgid "Or download the installer yourself from the %1 page, then click Install from downloaded files. "
+msgstr "Ou téléchargez vous-même l’installateur depuis la page %1, puis cliquez sur Installer depuis des fichiers téléchargés. "
+
+msgid "Quality"
+msgstr "Qualité"
+
+msgid "Remove %1"
+msgstr "Retirer %1"
+
+msgid "See the %1 for other ways to install it. "
+msgstr "Voir le %1 pour d’autres façons de l’installer. "
+
+msgid "Stopped."
+msgstr "Arrêté."
+
+msgid "Subtext keeps the language data it installs in %1. Languages from your system's packages keep working."
+msgstr "Subtext garde les données de langue qu’il installe dans %1. Les langues des paquets de votre système continuent de fonctionner."
+
+msgid "Tesseract %1"
+msgstr "Tesseract %1"
+
+msgid "Tesseract OCR is free software under the Apache License 2.0. It is installed separately and is not included with Subtext. On Windows the installer comes from UB Mannheim, which builds Tesseract for Windows."
+msgstr "Tesseract OCR est un logiciel libre sous licence Apache 2.0. Il s’installe séparément et n’est pas inclus dans Subtext. Sous Windows, l’installateur vient de l’UB Mannheim, qui construit Tesseract pour Windows."
+
+msgid "Tesseract and the languages Subtext installed are the newest."
+msgstr "Tesseract et les langues installées par Subtext sont à jour."
+
+msgid "Tesseract's language data come from %1 and %2 (Apache License 2.0)."
+msgstr "Les données de langue de Tesseract viennent de %1 et %2 (licence Apache 2.0)."
+
+msgid "Text is read with %1 (%2), free software under the Apache License 2.0, or with %3 (%4), free software under the MIT License (Subtitle Edit 5 and later). Neither is included with Subtext; each is installed separately."
+msgstr "Le texte est lu avec %1 (%2), un logiciel libre sous licence Apache 2.0, ou avec %3 (%4), un logiciel libre sous licence MIT (Subtitle Edit 5 et suivants). Ni l’un ni l’autre n’est inclus dans Subtext ; chacun s’installe séparément."
+
+msgid "The languages Subtext installed are the newest. Your system's packages keep Tesseract itself current."
+msgstr "Les langues installées par Subtext sont à jour. Les paquets de votre système tiennent Tesseract lui-même à jour."
+
+msgid "The list of languages comes from GitHub. Click Load the list when you are online."
+msgstr "La liste des langues vient de GitHub. Cliquez sur Charger la liste quand vous êtes en ligne."
+
+msgid "This system keeps its programs apart from the system, so the usual package command may not apply. Look in the %1 for yours."
+msgstr "Ce système garde ses programmes à part du système : la commande de paquets habituelle peut ne pas s’appliquer. Cherchez la vôtre dans le %1."
+
+msgid "Update Tesseract"
+msgstr "Mettre à jour Tesseract"
+
+msgid "Update with Homebrew"
+msgstr "Mettre à jour avec Homebrew"
+
+msgid "Wait until it says Installed."
+msgstr "Attendez qu’il indique Installé."
+
+msgid "Wait until it says Installed. Subtext finds Tesseract by itself."
+msgstr "Attendez qu’il indique Installé. Subtext trouve Tesseract tout seul."
+
+msgid "Checking that seconv runs"
+msgstr "Vérification du fonctionnement de seconv"
+
+msgid "Checking the installer"
+msgstr "Vérification de l’installateur"
+
+msgid "Choose at least one language."
+msgstr "Choisissez au moins une langue."
+
+msgid "Choose one SeConv file at a time. A second one was left alone."
+msgstr "Choisissez un seul fichier SeConv à la fois. Le second a été laissé de côté."
+
+msgid "Choose one Tesseract installer at a time. A second one was left alone."
+msgstr "Choisissez un seul installateur de Tesseract à la fois. Le second a été laissé de côté."
+
+msgid "Could not put the new {what} in place ({error}). The old one was kept."
+msgstr "Impossible de mettre le nouveau {what} en place ({error}). L’ancien a été conservé."
+
+msgid "Could not reach {site}. Check the internet connection and try again."
+msgstr "Impossible de joindre {site}. Vérifiez la connexion internet et réessayez."
+
+msgid "Could not remove {name} ({error})."
+msgstr "Impossible de supprimer {name} ({error})."
+
+msgid "Could not replace the installed {what} ({error}). Is it running? Nothing was changed."
+msgstr "Impossible de remplacer le {what} installé ({error}). Est-il en cours d’exécution ? Rien n’a été modifié."
+
+msgid "Could not unpack {name}: {error}"
+msgstr "Impossible de décompresser {name} : {error}"
+
+msgid "Downloading {name}"
+msgstr "Téléchargement de {name}"
+
+msgid "Downloading {name} · {done} of {total} MB"
+msgstr "Téléchargement de {name} · {done} sur {total} Mo"
+
+msgid "GitHub's answer was not understood. Try again later."
+msgstr "La réponse de GitHub n’a pas été comprise. Réessayez plus tard."
+
+msgid "GitHub's limit on requests was reached. Wait a few minutes (up to an hour) and try again, or use Install from downloaded files."
+msgstr "La limite de requêtes de GitHub est atteinte. Attendez quelques minutes (jusqu’à une heure) et réessayez, ou utilisez Installer depuis des fichiers téléchargés."
+
+msgid "GitHub's list of languages was empty. Try again later."
+msgstr "La liste des langues de GitHub était vide. Réessayez plus tard."
+
+msgid "Homebrew could not be asked about Tesseract."
+msgstr "Impossible d’interroger Homebrew sur Tesseract."
+
+msgid "Homebrew could not finish: {reason}"
+msgstr "Homebrew n’a pas pu terminer : {reason}"
+
+msgid "Homebrew could not start ({error})."
+msgstr "Homebrew n’a pas pu démarrer ({error})."
+
+msgid "Homebrew finished, but Tesseract was not found afterwards."
+msgstr "Homebrew a terminé, mais Tesseract est introuvable ensuite."
+
+msgid "Homebrew was not found. Install it from brew.sh first."
+msgstr "Homebrew est introuvable. Installez-le d’abord depuis brew.sh."
+
+msgid "Installing"
+msgstr "Installation"
+
+msgid "Installing Tesseract with Homebrew"
+msgstr "Installation de Tesseract avec Homebrew"
+
+msgid "Installing Tesseract. Windows may ask for permission."
+msgstr "Installation de Tesseract. Windows peut demander une autorisation."
+
+msgid "Looking for the latest SeConv"
+msgstr "Recherche du dernier SeConv"
+
+msgid "Looking for the latest Tesseract"
+msgstr "Recherche du dernier Tesseract"
+
+msgid "Looking up the languages"
+msgstr "Recherche des langues"
+
+msgid "MediaFlo gave Subtext no folder of its own to install into."
+msgstr "MediaFlo n’a donné à Subtext aucun dossier à lui pour installer."
+
+msgid "Neither GitHub nor UB Mannheim has a Tesseract installer for Windows. Look on the Tesseract for Windows page."
+msgstr "Ni GitHub ni l’UB Mannheim n’ont d’installateur de Tesseract pour Windows. Consultez la page Tesseract pour Windows."
+
+msgid "No Subtitle Edit release has {name}, the SeConv for this computer. Look on the Subtitle Edit releases page."
+msgstr "Aucune version de Subtitle Edit n’a {name}, le SeConv de cet ordinateur. Consultez la page des versions de Subtitle Edit."
+
+msgid "No Tesseract installer was found."
+msgstr "Aucun installateur de Tesseract n’a été trouvé."
+
+msgid "No file was chosen."
+msgstr "Aucun fichier n’a été choisi."
+
+msgid "Reading {name}"
+msgstr "Lecture de {name}"
+
+msgid "Subtext can't install Tesseract on Linux. Its settings show the command to run."
+msgstr "Subtext ne peut pas installer Tesseract sous Linux. Ses réglages montrent la commande à lancer."
+
+msgid "Subtext can't tell what {name} is. Choose the SeConv .zip or .tar.gz, the seconv program, or a .nocr file."
+msgstr "Subtext ne reconnaît pas {name}. Choisissez le .zip ou .tar.gz de SeConv, le programme seconv ou un fichier .nocr."
+
+msgid "Subtext can't tell what {name} is. Choose the Tesseract installer (.exe) or a .traineddata file."
+msgstr "Subtext ne reconnaît pas {name}. Choisissez l’installateur de Tesseract (.exe) ou un fichier .traineddata."
+
+msgid "Subtitle Edit has no SeConv download for {platform} on a {machine} processor."
+msgstr "Subtitle Edit n’a pas de SeConv à télécharger pour {platform} sur un processeur {machine}."
+
+msgid "That archive unpacks to far more than {what} should, so it was not opened."
+msgstr "Cette archive se décompresse en bien plus que {what} ne devrait, elle n’a donc pas été ouverte."
+
+msgid "That seconv is from Subtitle Edit {version}, which has no nOCR. Subtitle Edit 5 or later is needed. Nothing was changed."
+msgstr "Ce seconv vient de Subtitle Edit {version}, qui n’a pas nOCR. Subtitle Edit 5 ou plus récent est nécessaire. Rien n’a été modifié."
+
+msgid "The Tesseract installer could not start ({error}). If Windows asked for permission, say yes."
+msgstr "L’installateur de Tesseract n’a pas pu démarrer ({error}). Si Windows a demandé une autorisation, répondez oui."
+
+msgid "The Tesseract installer is for Windows."
+msgstr "L’installateur de Tesseract est pour Windows."
+
+msgid "The Tesseract installer stopped with code {code}. If Windows asked for permission, click Install again and say yes."
+msgstr "L’installateur de Tesseract s’est arrêté avec le code {code}. Si Windows a demandé une autorisation, cliquez de nouveau sur Installer et répondez oui."
+
+msgid "The Tesseract installer took too long and was stopped."
+msgstr "L’installateur de Tesseract a pris trop de temps et a été arrêté."
+
+msgid "The Tesseract installer's digital signature is not valid ({status}), so it was not run. Nothing was changed."
+msgstr "La signature numérique de l’installateur de Tesseract n’est pas valide ({status}) : il n’a pas été lancé. Rien n’a été modifié."
+
+msgid "The archive holds a link ({name}), so it was not opened."
+msgstr "L’archive contient un lien ({name}) : elle n’a pas été ouverte."
+
+msgid "The archive holds a link out of its folder ({name}), so it was not opened."
+msgstr "L’archive contient un lien hors de son dossier ({name}) : elle n’a pas été ouverte."
+
+msgid "The archive holds an unsafe path ({name}), so it was not opened."
+msgstr "L’archive contient un chemin dangereux ({name}) : elle n’a pas été ouverte."
+
+msgid "The archive holds something that is not a file ({name}), so it was not opened."
+msgstr "L’archive contient autre chose qu’un fichier ({name}) : elle n’a pas été ouverte."
+
+msgid "The download of {name} failed its checksum, so it was not installed. Try again."
+msgstr "Le téléchargement de {name} a échoué à la vérification de somme de contrôle, il n’a donc pas été installé. Réessayez."
+
+msgid "The download of {name} is incomplete or damaged ({written} of {size} bytes). Nothing was changed."
+msgstr "Le téléchargement de {name} est incomplet ou endommagé ({written} octets sur {size}). Rien n’a été modifié."
+
+msgid "The download of {name} was empty. Nothing was changed."
+msgstr "Le téléchargement de {name} était vide. Rien n’a été modifié."
+
+msgid "The download stopped before it was finished. Check the internet connection and try again."
+msgstr "Le téléchargement s’est arrêté avant la fin. Vérifiez la connexion internet et réessayez."
+
+msgid "The installer finished, but Tesseract does not run from {folder}. If Windows asked for permission and you said no, click Install again and say yes."
+msgstr "L’installateur a terminé, mais Tesseract ne s’exécute pas depuis {folder}. Si Windows a demandé une autorisation et que vous avez refusé, cliquez de nouveau sur Installer et répondez oui."
+
+msgid "The seconv that was installed does not run on this computer. It may be for another system or processor, or damaged. Nothing was changed."
+msgstr "Le seconv installé ne s’exécute pas sur cet ordinateur. Il est peut-être pour un autre système ou processeur, ou endommagé. Rien n’a été modifié."
+
+msgid "There is no language called {name} in the {quality} set."
+msgstr "Il n’y a pas de langue nommée {name} dans l’ensemble « {quality} »."
+
+msgid "Unpacking SeConv"
+msgstr "Décompression de SeConv"
+
+msgid "Updating Tesseract with Homebrew"
+msgstr "Mise à jour de Tesseract avec Homebrew"
+
+msgid "What GitHub sent for {name} is a web page, not a database. Nothing was changed."
+msgstr "Ce que GitHub a envoyé pour {name} est une page web, pas une base de données. Rien n’a été modifié."
+
+msgid "What GitHub sent for {name} is a web page, not language data. Nothing was changed."
+msgstr "Ce que GitHub a envoyé pour {name} est une page web, pas des données de langue. Rien n’a été modifié."
+
+msgid "the download site"
+msgstr "le site de téléchargement"
+
+msgid "unknown"
+msgstr "inconnu"
+
+msgid "{name} has no seconv in it. SeConv comes as SeConv-<system>-<processor>.zip or .tar.gz."
+msgstr "{name} ne contient pas seconv. SeConv se présente sous la forme SeConv-<système>-<processeur>.zip ou .tar.gz."
+
+msgid "{name} is SeConv for another system. This computer needs {needed}."
+msgstr "{name} est le SeConv d’un autre système. Cet ordinateur a besoin de {needed}."
+
+msgid "{name} is empty."
+msgstr "{name} est vide."
+
+msgid "{name} is empty. Nothing was changed."
+msgstr "{name} est vide. Rien n’a été modifié."
+
+msgid "{name} is not a .zip or .tar.gz archive."
+msgstr "{name} n’est pas une archive .zip ou .tar.gz."
+
+msgid "{name} is not a choice. Choose Fast or Best."
+msgstr "{name} n’est pas un choix. Choisissez Rapide ou Meilleure."
+
+msgid "{name} is not the name of a language."
+msgstr "{name} n’est pas le nom d’une langue."
+
+msgid "{name} is not the name of an nOCR database."
+msgstr "{name} n’est pas le nom d’une base nOCR."
+
+msgid "{name} script"
+msgstr "écriture {name}"
+
+msgid "{name} was not found."
+msgstr "{name} est introuvable."
+
+msgid "{site} answered with error {code}. Try again later."
+msgstr "{site} a répondu par l’erreur {code}. Réessayez plus tard."
+
+msgid "{site} has no {name}."
+msgstr "{site} n’a pas {name}."
+
+msgid "Afrikaans"
+msgstr "afrikaans"
+
+msgid "Amharic"
+msgstr "amharique"
+
+msgid "Arabic"
+msgstr "arabe"
+
+msgid "Assamese"
+msgstr "assamais"
+
+msgid "Azerbaijani"
+msgstr "azéri"
+
+msgid "Azerbaijani (Cyrillic)"
+msgstr "azéri (cyrillique)"
+
+msgid "Belarusian"
+msgstr "biélorusse"
+
+msgid "Bengali"
+msgstr "bengali"
+
+msgid "Tibetan"
+msgstr "tibétain"
+
+msgid "Bosnian"
+msgstr "bosniaque"
+
+msgid "Breton"
+msgstr "breton"
+
+msgid "Bulgarian"
+msgstr "bulgare"
+
+msgid "Catalan"
+msgstr "catalan"
+
+msgid "Cebuano"
+msgstr "cebuano"
+
+msgid "Czech"
+msgstr "tchèque"
+
+msgid "Chinese (Simplified)"
+msgstr "chinois (simplifié)"
+
+msgid "Chinese (Simplified, vertical)"
+msgstr "chinois (simplifié, vertical)"
+
+msgid "Chinese (Traditional)"
+msgstr "chinois (traditionnel)"
+
+msgid "Chinese (Traditional, vertical)"
+msgstr "chinois (traditionnel, vertical)"
+
+msgid "Cherokee"
+msgstr "cherokee"
+
+msgid "Corsican"
+msgstr "corse"
+
+msgid "Welsh"
+msgstr "gallois"
+
+msgid "Danish"
+msgstr "danois"
+
+msgid "German"
+msgstr "allemand"
+
+msgid "German (Fraktur)"
+msgstr "allemand (gothique)"
+
+msgid "Dhivehi"
+msgstr "maldivien"
+
+msgid "Dzongkha"
+msgstr "dzongkha"
+
+msgid "Greek"
+msgstr "grec"
+
+msgid "English"
+msgstr "anglais"
+
+msgid "Middle English"
+msgstr "moyen anglais"
+
+msgid "Esperanto"
+msgstr "espéranto"
+
+msgid "Math and equations"
+msgstr "mathématiques et équations"
+
+msgid "Estonian"
+msgstr "estonien"
+
+msgid "Basque"
+msgstr "basque"
+
+msgid "Faroese"
+msgstr "féroïen"
+
+msgid "Persian"
+msgstr "persan"
+
+msgid "Filipino"
+msgstr "filipino"
+
+msgid "Finnish"
+msgstr "finnois"
+
+msgid "French"
+msgstr "français"
+
+msgid "Middle French"
+msgstr "moyen français"
+
+msgid "Western Frisian"
+msgstr "frison occidental"
+
+msgid "Scottish Gaelic"
+msgstr "gaélique écossais"
+
+msgid "Irish"
+msgstr "irlandais"
+
+msgid "Galician"
+msgstr "galicien"
+
+msgid "Ancient Greek"
+msgstr "grec ancien"
+
+msgid "Gujarati"
+msgstr "gujarati"
+
+msgid "Haitian Creole"
+msgstr "créole haïtien"
+
+msgid "Hebrew"
+msgstr "hébreu"
+
+msgid "Hindi"
+msgstr "hindi"
+
+msgid "Croatian"
+msgstr "croate"
+
+msgid "Hungarian"
+msgstr "hongrois"
+
+msgid "Armenian"
+msgstr "arménien"
+
+msgid "Inuktitut"
+msgstr "inuktitut"
+
+msgid "Indonesian"
+msgstr "indonésien"
+
+msgid "Icelandic"
+msgstr "islandais"
+
+msgid "Italian"
+msgstr "italien"
+
+msgid "Italian (old)"
+msgstr "italien (ancien)"
+
+msgid "Javanese"
+msgstr "javanais"
+
+msgid "Japanese"
+msgstr "japonais"
+
+msgid "Japanese (vertical)"
+msgstr "japonais (vertical)"
+
+msgid "Kannada"
+msgstr "kannada"
+
+msgid "Georgian"
+msgstr "géorgien"
+
+msgid "Georgian (old)"
+msgstr "géorgien (ancien)"
+
+msgid "Kazakh"
+msgstr "kazakh"
+
+msgid "Khmer"
+msgstr "khmer"
+
+msgid "Kyrgyz"
+msgstr "kirghize"
+
+msgid "Kurdish (Kurmanji)"
+msgstr "kurde (kurmandji)"
+
+msgid "Korean"
+msgstr "coréen"
+
+msgid "Korean (vertical)"
+msgstr "coréen (vertical)"
+
+msgid "Lao"
+msgstr "lao"
+
+msgid "Latin"
+msgstr "latin"
+
+msgid "Latvian"
+msgstr "letton"
+
+msgid "Lithuanian"
+msgstr "lituanien"
+
+msgid "Luxembourgish"
+msgstr "luxembourgeois"
+
+msgid "Malayalam"
+msgstr "malayalam"
+
+msgid "Marathi"
+msgstr "marathi"
+
+msgid "Macedonian"
+msgstr "macédonien"
+
+msgid "Maltese"
+msgstr "maltais"
+
+msgid "Mongolian"
+msgstr "mongol"
+
+msgid "Maori"
+msgstr "maori"
+
+msgid "Malay"
+msgstr "malais"
+
+msgid "Burmese"
+msgstr "birman"
+
+msgid "Nepali"
+msgstr "népalais"
+
+msgid "Dutch"
+msgstr "néerlandais"
+
+msgid "Norwegian"
+msgstr "norvégien"
+
+msgid "Occitan"
+msgstr "occitan"
+
+msgid "Odia"
+msgstr "odia"
+
+msgid "Orientation and script detection"
+msgstr "détection de l’orientation et de l’écriture"
+
+msgid "Punjabi"
+msgstr "pendjabi"
+
+msgid "Polish"
+msgstr "polonais"
+
+msgid "Portuguese"
+msgstr "portugais"
+
+msgid "Pashto"
+msgstr "pachto"
+
+msgid "Quechua"
+msgstr "quechua"
+
+msgid "Romanian"
+msgstr "roumain"
+
+msgid "Russian"
+msgstr "russe"
+
+msgid "Sanskrit"
+msgstr "sanskrit"
+
+msgid "Sinhala"
+msgstr "cingalais"
+
+msgid "Slovak"
+msgstr "slovaque"
+
+msgid "Slovenian"
+msgstr "slovène"
+
+msgid "Sindhi"
+msgstr "sindhi"
+
+msgid "Spanish"
+msgstr "espagnol"
+
+msgid "Spanish (old)"
+msgstr "espagnol (ancien)"
+
+msgid "Albanian"
+msgstr "albanais"
+
+msgid "Serbian"
+msgstr "serbe"
+
+msgid "Serbian (Latin)"
+msgstr "serbe (latin)"
+
+msgid "Sundanese"
+msgstr "soundanais"
+
+msgid "Swahili"
+msgstr "swahili"
+
+msgid "Swedish"
+msgstr "suédois"
+
+msgid "Syriac"
+msgstr "syriaque"
+
+msgid "Tamil"
+msgstr "tamoul"
+
+msgid "Tatar"
+msgstr "tatar"
+
+msgid "Telugu"
+msgstr "télougou"
+
+msgid "Tajik"
+msgstr "tadjik"
+
+msgid "Thai"
+msgstr "thaï"
+
+msgid "Tigrinya"
+msgstr "tigrigna"
+
+msgid "Tongan"
+msgstr "tongien"
+
+msgid "Turkish"
+msgstr "turc"
+
+msgid "Uyghur"
+msgstr "ouïghour"
+
+msgid "Ukrainian"
+msgstr "ukrainien"
+
+msgid "Urdu"
+msgstr "ourdou"
+
+msgid "Uzbek"
+msgstr "ouzbek"
+
+msgid "Uzbek (Cyrillic)"
+msgstr "ouzbek (cyrillique)"
+
+msgid "Vietnamese"
+msgstr "vietnamien"
+
+msgid "Yiddish"
+msgstr "yiddish"
+
+msgid "Yoruba"
+msgstr "yoruba"
+
+msgid "%n language files have an update. Open Languages and click Update."
+msgid_plural "%n language files have an update. Open Languages and click Update."
+msgstr[0] "%n fichier de langue a une mise à jour. Ouvrez Langues et cliquez sur Mettre à jour."
+msgstr[1] "%n fichiers de langue ont une mise à jour. Ouvrez Langues et cliquez sur Mettre à jour."
+
+msgid "Update %n languages"
+msgid_plural "Update %n languages"
+msgstr[0] "Mettre à jour %n langue"
+msgstr[1] "Mettre à jour %n langues"

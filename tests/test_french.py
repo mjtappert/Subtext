@@ -2,6 +2,7 @@
 French too (MediaFlo 1.19.4 or later reads the catalog). Run with: python -m unittest discover -s tests"""
 import ast
 import json
+import sys
 import re
 import unittest
 from pathlib import Path
@@ -35,6 +36,18 @@ class FrenchTests(unittest.TestCase):
         french = catalog(HERE / "locale" / "fr.po")
         strings = {json.loads('"' + text + '"') for path in HERE.glob("*.qml") for text in QS.findall(path.read_text(encoding="utf-8"))}
         missing = sorted(text for text in strings if not french.get(text))
+        self.assertEqual(missing, [], "Add these to locale/fr.po")
+
+    def test_every_message_the_worker_says_has_french(self):
+        """The worker's t("…") messages, and the language names, are translated with host.tr()."""
+        french = catalog(HERE / "locale" / "fr.po")
+        sys.path.insert(0, str(HERE))
+        import subtext
+        tree = ast.parse((HERE / "subtext.py").read_text(encoding="utf-8"))
+        said = {node.args[0].value for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "t" and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)}
+        said |= set(subtext.LANGUAGE_NAMES.values())
+        missing = sorted(text for text in said if not french.get(text))
         self.assertEqual(missing, [], "Add these to locale/fr.po")
 
     def test_placeholders_survive_translation(self):
