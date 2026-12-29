@@ -6,14 +6,18 @@ the track is handed to Subtitle Edit's command-line converter (seconv), which re
 import hashlib
 import json
 import os
+import platform as platform_info
 import re
 import shutil
+import stat
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
+import zipfile
 from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
@@ -81,10 +85,12 @@ def seconv_folders(platform=None, env=None, home=None):
             str(home / "SubtitleEdit"), "/usr/local/bin", "/usr/bin"]
 
 
-def seconv_program(chosen=""):
-    """The seconv program: the one chosen in Subtext's settings, else one on PATH or where Subtitle Edit installs it,
-    else ""."""
-    return program("seconv", chosen, seconv_folders())
+def seconv_program(chosen="", data=None):
+    """The seconv program: the one chosen in Subtext's settings, else the copy Subtext installed in its data folder
+    `data`, else one on PATH or where Subtitle Edit installs it, else ""."""
+    if chosen and Path(chosen).is_file():
+        return str(chosen)
+    return installed_seconv(data) or program("seconv", "", seconv_folders())
 
 
 def nocr_folders(seconv="", platform=None, env=None, home=None):
@@ -109,13 +115,16 @@ def nocr_folders(seconv="", platform=None, env=None, home=None):
     return [str(folder) for folder in folders]
 
 
-def nocr_database(chosen="", seconv="", platform=None, env=None, home=None):
-    """The nOCR database to read with: the one chosen in Subtext's settings, else Latin.nocr in Subtitle Edit's data
-    folder, else ""."""
+def nocr_database(chosen="", seconv="", platform=None, env=None, home=None, data=None):
+    """The nOCR database to read with: the one chosen in Subtext's settings, else the one Subtext installed in its data
+    folder `data`, else Latin.nocr in Subtitle Edit's data folder, else ""."""
     if chosen and Path(chosen).expanduser().is_file():
         return str(Path(chosen).expanduser())
     if chosen:
         return ""
+    installed = installed_database(data)
+    if installed:
+        return installed
     for folder in nocr_folders(seconv, platform, env, home):
         if (Path(folder) / "Latin.nocr").is_file():
             return str(Path(folder) / "Latin.nocr")
@@ -138,10 +147,583 @@ def seconv_version(seconv):
     return ""
 
 
+# Installing nOCR: Subtitle Edit's SeConv program and one nOCR database, into Subtext's own data folder.
+
+GITHUB = "https://api.github.com/repos/SubtitleEdit/subtitleedit"
+OCR_RAW = "https://github.com/SubtitleEdit/subtitleedit/raw/main/Ocr/"
+SECONV_ASSET = re.compile(r"^SeConv-(Linux|macOS|Windows)-(x64|ARM64)\.(tar\.gz|zip)$", re.IGNORECASE)
+DATABASE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\.nocr$")
+SYSTEMS = {"linux": "Linux", "darwin": "macOS", "win32": "Windows"}
+CPUS = {"x86_64": "x64", "amd64": "x64", "x64": "x64", "aarch64": "ARM64", "arm64": "ARM64"}
+UNPACKED_LIMIT = 2 * 1024 ** 3  # An archive that unpacks to more than this is not SeConv.
+STAGING = ".staging-"
+
+
+class InstallError(Exception):
+    """Why an install failed, in words for the person using Subtext."""
+
+
+def seconv_download(platform=None, machine=None):
+    """("Linux", "x64") and the like: the SeConv download for this system and processor. Raises InstallError for one
+    Subtitle Edit has no SeConv for."""
+    platform = platform or sys.platform
+    machine = platform_info.machine() if machine is None else machine
+    system = SYSTEMS.get("linux" if platform.startswith("linux") else platform)
+    cpu = CPUS.get(str(machine).lower())
+    if not system or not cpu:
+        raise InstallError(f"Subtitle Edit has no SeConv download for {platform} on a {machine or 'unknown'} processor.")
+    return system, cpu
+
+
+def seconv_asset_name(platform=None, machine=None):
+    """The file name of the SeConv download for this system, such as SeConv-Linux-x64.tar.gz."""
+    system, cpu = seconv_download(platform, machine)
+    return f"SeConv-{system}-{cpu}.{'tar.gz' if system == 'Linux' else 'zip'}"
+
+
+def pick_asset(release, platform=None, machine=None):
+    """The asset of a GitHub release `release` that is SeConv for this system, or None. Names are matched without
+    regard to case and without the version, so a rename of the files doesn't break this."""
+    system, cpu = seconv_download(platform, machine)
+    for asset in release.get("assets") or []:
+        found = SECONV_ASSET.match(str(asset.get("name", "")))
+        if found and found.group(1).lower() == system.lower() and found.group(2).lower() == cpu.lower():
+            return asset
+    return None
+
+
+def http_get(url, stream=False, api=False):
+    import requests
+    headers = {"User-Agent": "Subtext (a MediaFlo plugin)"}
+    if api:
+        headers["Accept"] = "application/vnd.github+json"
+    return requests.get(url, stream=stream, timeout=(15, 60), headers=headers)
+
+
+def fetch(get, url, stream=False, api=False):
+    """The response of `get(url)`, or an InstallError saying what went wrong."""
+    try:
+        response = get(url, stream, api)
+    except OSError as error:  # requests' exceptions are OSErrors.
+        raise InstallError("Could not reach GitHub. Check the internet connection and try again.") from error
+    code = response.status_code
+    if code >= 400:
+        headers, text = getattr(response, "headers", {}) or {}, ""
+        try:
+            text = response.text or ""
+        except (OSError, ValueError):
+            pass
+        response.close()
+        if code in (403, 429) and (str(headers.get("X-RateLimit-Remaining", "")) == "0" or "rate limit" in text.lower()):
+            raise InstallError("GitHub's limit on requests was reached. Wait a few minutes (up to an hour) and try again, "
+                               "or use Install from downloaded files.")
+        if code == 404:
+            raise InstallError(f"GitHub has no {url.rsplit('/', 1)[-1] or url}.")
+        raise InstallError(f"GitHub answered with error {code}. Try again later.")
+    return response
+
+
+def github_json(get, url):
+    response = fetch(get, url, api=True)
+    try:
+        return response.json()
+    except ValueError as error:
+        raise InstallError("GitHub's answer was not understood. Try again later.") from error
+    finally:
+        response.close()
+
+
+def find_seconv_release(get, platform=None, machine=None):
+    """(release, asset): the newest Subtitle Edit release that has SeConv for this system. The latest release is
+    asked first; where it has none (Subtitle Edit's newest versions may be marked as pre-releases, which "latest"
+    skips), the newest release that does is used."""
+    seconv_download(platform, machine)
+    try:
+        release = github_json(get, f"{GITHUB}/releases/latest")
+        asset = pick_asset(release, platform, machine) if isinstance(release, dict) else None
+        if asset:
+            return release, asset
+    except InstallError as error:
+        if "has no" not in str(error):
+            raise
+    releases = github_json(get, f"{GITHUB}/releases?per_page=30")
+    for release in releases if isinstance(releases, list) else []:
+        if isinstance(release, dict) and not release.get("draft"):
+            asset = pick_asset(release, platform, machine)
+            if asset:
+                return release, asset
+    raise InstallError(f"No Subtitle Edit release has {seconv_asset_name(platform, machine)}, the SeConv for this computer. "
+                       "Look on the Subtitle Edit releases page.")
+
+
+def list_databases(get):
+    """[{"name": "Latin", "file": "Latin.nocr", "size": n, "sha": git blob sha}] of the nOCR databases in Subtitle
+    Edit's Ocr folder, Latin first."""
+    listed = github_json(get, f"{GITHUB}/contents/Ocr")
+    found = [{"name": entry["name"][:-5], "file": entry["name"], "size": int(entry.get("size") or 0), "sha": entry.get("sha", "")}
+             for entry in listed if isinstance(listed, list) and isinstance(entry, dict) and entry.get("type") == "file"
+             and DATABASE_NAME.match(str(entry.get("name", "")))]
+    return sorted(found, key=lambda entry: (entry["name"] != "Latin", entry["name"].lower()))
+
+
+def version_numbers(text):
+    found = re.search(r"\d+(?:\.\d+)*", str(text or ""))
+    return tuple(int(part) for part in found.group(0).split(".")) if found else ()
+
+
+def data_folder(host):
+    """Subtext's own data folder in MediaFlo, or None where the host has none."""
+    folder = getattr(host, "data_folder", None)
+    folder = folder() if callable(folder) else folder
+    return Path(folder) if folder else None
+
+
+def nocr_root(data):
+    return Path(data) / "nocr"
+
+
+def installed_seconv(data):
+    """The seconv program Subtext installed in its data folder, or ""."""
+    if not data:
+        return ""
+    for name in ("seconv", "seconv.exe"):
+        candidate = nocr_root(data) / "seconv" / name
+        if candidate.is_file():
+            return str(candidate)
+    return ""
+
+
+def install_record(data):
+    try:
+        record = json.loads((nocr_root(data) / "installed.json").read_text(encoding="utf-8"))
+        return record if isinstance(record, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def installed_databases(data):
+    """The nOCR databases Subtext installed, by file name."""
+    if not data or not nocr_root(data).is_dir():
+        return []
+    return sorted((path.name for path in nocr_root(data).glob("*.nocr") if path.is_file()), key=lambda name: (name != "Latin.nocr", name.lower()))
+
+
+def installed_database(data):
+    """The nOCR database to read with out of those Subtext installed: the last one installed, else Latin.nocr, else the
+    first, or ""."""
+    names = installed_databases(data)
+    if not names:
+        return ""
+    wanted = install_record(data).get("database")
+    return str(nocr_root(data) / (wanted if wanted in names else names[0]))
+
+
+def downloads_folders(home=None):
+    """The user's Downloads folder, as the desktop names it and as ~/Downloads, where they exist."""
+    folders = []
+    try:
+        from PySide6.QtCore import QStandardPaths
+        folders.append(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation))
+    except ImportError:
+        pass
+    folders.append(str(Path(home or Path.home()) / "Downloads"))
+    found = []
+    for folder in folders:
+        if folder and Path(folder).is_dir() and Path(folder) not in found:
+            found.append(Path(folder))
+    return found
+
+
+def downloads_found(platform=None, machine=None, folders=None):
+    """{"seconv": path, "databases": [paths]}: the SeConv archive for this system and the .nocr files that are in the
+    Downloads folder, newest SeConv first. A browser's "(1)" copy counts."""
+    try:
+        name = seconv_asset_name(platform, machine)
+    except InstallError:
+        name = ""
+    pattern = re.compile(r"^" + re.escape(name.split(".", 1)[0]) + r"(?:[ _-]?\(\d+\))?\." + re.escape(name.split(".", 1)[1])
+                         + r"$", re.IGNORECASE) if name else None
+    archives, databases = [], {}
+    for folder in downloads_folders() if folders is None else [Path(folder) for folder in folders]:
+        try:
+            entries = [entry for entry in folder.iterdir() if entry.is_file()]
+        except OSError:
+            continue
+        for entry in entries:
+            if pattern and pattern.match(entry.name):
+                archives.append(entry)
+            elif DATABASE_NAME.match(entry.name) and entry.stat().st_size > 0:
+                databases.setdefault(entry.name, entry)
+    archives.sort(key=lambda entry: entry.stat().st_mtime, reverse=True)
+    return {"seconv": str(archives[0]) if archives else "",
+            "databases": [str(databases[key]) for key in sorted(databases, key=lambda key: (key != "Latin.nocr", key.lower()))]}
+
+
+def install_state(data, platform=None, machine=None):
+    """What the settings need for installing nOCR: the SeConv download's name for this computer (or why there is none),
+    what Subtext has installed, and what is waiting in Downloads."""
+    try:
+        name, problem = seconv_asset_name(platform, machine), ""
+    except InstallError as error:
+        name, problem = "", str(error)
+    record = install_record(data) if data else {}
+    return {"seconvAsset": name, "seconvAssetProblem": problem, "installFolder": str(nocr_root(data)) if data else "",
+            "installed": {"seconv": installed_seconv(data), "database": installed_database(data),
+                          "databases": installed_databases(data), "release": record.get("release", "")},
+            "downloads": downloads_found(platform, machine)}
+
+
+# Unpacking safely.
+
+def safe_name(name):
+    """Whether an archive member's name stays inside the folder it is unpacked into."""
+    text = str(name).replace("\\", "/")
+    if text.startswith("/") or re.match(r"^[A-Za-z]:", text) or "\x00" in text:
+        return False
+    return ".." not in text.split("/")
+
+
+def unpack(archive, folder, cancelled):
+    """Unpack a .zip or .tar.gz into `folder`, refusing members that would land outside it."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        if zipfile.is_zipfile(archive):
+            with zipfile.ZipFile(archive) as bundle:
+                infos = bundle.infolist()
+                if sum(info.file_size for info in infos) > UNPACKED_LIMIT:
+                    raise InstallError("That archive unpacks to far more than SeConv should, so it was not opened.")
+                for info in infos:
+                    if not safe_name(info.filename):
+                        raise InstallError(f"The archive holds an unsafe path ({info.filename}), so it was not opened.")
+                    mode = info.external_attr >> 16
+                    if stat.S_ISLNK(mode):
+                        raise InstallError(f"The archive holds a link ({info.filename}), so it was not opened.")
+                for info in infos:
+                    if cancelled.is_set():
+                        raise Cancelled()
+                    target = Path(bundle.extract(info, folder))
+                    mode = info.external_attr >> 16
+                    if target.is_file() and mode & 0o111:
+                        target.chmod(target.stat().st_mode | 0o755)
+        elif tarfile.is_tarfile(archive):
+            with tarfile.open(archive) as bundle:
+                members = bundle.getmembers()
+                if sum(member.size for member in members) > UNPACKED_LIMIT:
+                    raise InstallError("That archive unpacks to far more than SeConv should, so it was not opened.")
+                for member in members:
+                    if not safe_name(member.name):
+                        raise InstallError(f"The archive holds an unsafe path ({member.name}), so it was not opened.")
+                    if member.issym() or member.islnk():
+                        inside = str(Path(member.name).parent / member.linkname) if member.issym() else member.linkname
+                        if not safe_name(member.linkname) or not safe_name(os.path.normpath(inside).replace("\\", "/")):
+                            raise InstallError(f"The archive holds a link out of its folder ({member.name}), so it was not opened.")
+                    elif not (member.isfile() or member.isdir()):
+                        raise InstallError(f"The archive holds something that is not a file ({member.name}), so it was not opened.")
+                options = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
+                for member in members:
+                    if cancelled.is_set():
+                        raise Cancelled()
+                    bundle.extract(member, folder, **options)
+        else:
+            raise InstallError(f"{Path(archive).name} is not a .zip or .tar.gz archive.")
+    except (OSError, zipfile.BadZipFile, tarfile.TarError, EOFError) as error:
+        raise InstallError(f"Could not unpack {Path(archive).name}: {error}") from error
+
+
+def find_seconv(folder):
+    """The seconv program in an unpacked folder, the least deep one, or None."""
+    found = [path for path in Path(folder).rglob("*") if path.is_file() and path.name.lower() in ("seconv", "seconv.exe")]
+    return min(found, key=lambda path: len(path.parts)) if found else None
+
+
+def prepare_program(program_path):
+    """Make seconv runnable: executable on Linux and macOS, and on macOS without the download's quarantine mark."""
+    if sys.platform != "win32":
+        Path(program_path).chmod(Path(program_path).stat().st_mode | 0o755)
+    if sys.platform == "darwin":
+        try:
+            subprocess.run(["xattr", "-dr", "com.apple.quarantine", str(Path(program_path).parent)], capture_output=True,
+                           timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def check_seconv(program_path):
+    """seconv's version after making sure it runs and has nOCR (Subtitle Edit 5 or later), else an InstallError."""
+    prepare_program(program_path)
+    version = seconv_version(str(program_path))
+    if not version:
+        raise InstallError("The seconv that was installed does not run on this computer. It may be for another system "
+                           "or processor, or damaged. Nothing was changed.")
+    if version_numbers(version) < (5,):
+        raise InstallError(f"That seconv is from Subtitle Edit {version}, which has no nOCR. Subtitle Edit 5 or later is needed. "
+                           "Nothing was changed.")
+    return version
+
+
+LIBRARY_FILES = re.compile(r"^(lib.*|.*\.(so|dll|dylib|xml|json)|license.*)$", re.IGNORECASE)
+
+
+def stage_program(program_path, staging):
+    """Copy a plain seconv program, with the libraries unpacked beside it, into a new folder in `staging`."""
+    program_path, target = Path(program_path), Path(staging) / "seconv"
+    target.mkdir(parents=True)
+    siblings = [path for path in program_path.parent.iterdir() if path.is_file()]
+    shutil.copy2(program_path, target / program_path.name)
+    if len(siblings) <= 40:  # A folder of unrelated files, such as Downloads, is not an unpacked SeConv.
+        for path in siblings:
+            if path != program_path and LIBRARY_FILES.match(path.name):
+                shutil.copy2(path, target / path.name)
+    return target
+
+
+def stage_archive(archive, staging, cancelled):
+    """Unpack a SeConv archive in `staging` and return the folder that holds seconv with its libraries."""
+    unpacked = Path(staging) / "unpacked"
+    unpack(archive, unpacked, cancelled)
+    found = find_seconv(unpacked)
+    if not found:
+        raise InstallError(f"{Path(archive).name} has no seconv in it. SeConv comes as SeConv-<system>-<processor>.zip or .tar.gz.")
+    target = Path(staging) / "seconv"
+    shutil.move(str(found.parent), str(target))
+    return target
+
+
+def swap_folder(new, final):
+    """Put `new` where `final` is, keeping what was there until the new one is in place."""
+    final = Path(final)
+    old = final.with_name(final.name + ".old")
+    shutil.rmtree(old, ignore_errors=True)
+    if final.exists():
+        try:
+            final.rename(old)
+        except OSError as error:
+            raise InstallError(f"Could not replace the installed seconv ({error}). Is it running? Nothing was changed.") from error
+    try:
+        Path(new).rename(final)
+    except OSError as error:
+        if old.exists():
+            old.rename(final)
+        raise InstallError(f"Could not put the new seconv in place ({error}). The old one was kept.") from error
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def clear_staging(root):
+    root = Path(root)
+    if root.is_dir():
+        for leftover in root.glob(STAGING + "*"):
+            shutil.rmtree(leftover, ignore_errors=True)
+        for leftover in root.glob("*.old"):
+            if not (root / leftover.stem).exists():
+                leftover.rename(root / leftover.stem)  # An earlier swap was cut short: the old copy is the one to keep.
+            else:
+                shutil.rmtree(leftover, ignore_errors=True)
+
+
+def finish_install(data, staging, program_folder, databases, release, report, cancelled):
+    """Check the staged seconv runs, then (and only then) put it and the staged databases in Subtext's data folder.
+    `databases` is [(file name, staged path)]. Returns what was installed."""
+    root = nocr_root(data)
+    version = ""
+    if program_folder:
+        report("Checking that seconv runs", 0.92)
+        found = find_seconv(program_folder)
+        version = check_seconv(found)
+    if cancelled.is_set():
+        raise Cancelled()
+    report("Installing", 0.97)
+    for name, staged in databases:
+        if not Path(staged).is_file() or Path(staged).stat().st_size == 0:
+            raise InstallError(f"{name} is empty. Nothing was changed.")
+    if program_folder:
+        swap_folder(program_folder, root / "seconv")
+    for name, staged in databases:
+        os.replace(staged, root / name)
+    record = install_record(data)
+    if program_folder:
+        record["release"] = release or ""
+        record["seconvVersion"] = version
+    if databases:
+        record["database"] = databases[-1][0]
+    record["installedAt"] = int(time.time())
+    temporary = root / "installed.json.new"
+    temporary.write_text(json.dumps(record), encoding="utf-8")
+    os.replace(temporary, root / "installed.json")
+    report("Installed", 1)
+    return {"seconv": bool(program_folder), "seconvVersion": version, "release": release or "",
+            "databases": [name for name, _ in databases], "program": installed_seconv(data)}
+
+
+def new_staging(data):
+    root = nocr_root(data)
+    root.mkdir(parents=True, exist_ok=True)
+    clear_staging(root)
+    return Path(tempfile.mkdtemp(prefix=STAGING, dir=root))
+
+
+def download_file(get, url, target, size, checks, cancelled, progress):
+    """Download `url` into `target`, checking its size against `size` (when known) and its hashes against `checks`
+    ({"sha256": hex} or {"sha1": hex} of what the hash covers). `progress(bytes_so_far, total)`."""
+    response = fetch(get, url, stream=True)
+    total = size or int(response.headers.get("Content-Length") or 0)
+    hashes = {name: hashlib.new(name, (b"blob %d\0" % size) if name == "sha1" else b"") for name in checks}
+    written = 0
+    try:
+        with open(target, "wb") as out:
+            for chunk in response.iter_content(1 << 16):
+                if cancelled.is_set():
+                    raise Cancelled()
+                out.write(chunk)
+                written += len(chunk)
+                for digest in hashes.values():
+                    digest.update(chunk)
+                progress(written, total)
+    except OSError as error:
+        raise InstallError("The download stopped before it was finished. Check the internet connection and try again.") from error
+    finally:
+        response.close()
+    name = url.rsplit("/", 1)[-1]
+    if size and written != size:
+        raise InstallError(f"The download of {name} is incomplete or damaged ({written} of {size} bytes). Nothing was changed.")
+    if not written:
+        raise InstallError(f"The download of {name} was empty. Nothing was changed.")
+    for algorithm, wanted in checks.items():
+        if hashes[algorithm].hexdigest().lower() != str(wanted).lower():
+            raise InstallError(f"The download of {name} failed its checksum, so it was not installed. Try again.")
+
+
+def megabytes(count):
+    return f"{count / 1048576:.0f}"
+
+
+def install_online(data, seconv, database, cancelled, report, get=None, platform=None, machine=None):
+    """Download and install SeConv (when `seconv`) and the nOCR database named `database` (such as "Latin", or "" for
+    none) into Subtext's data folder. Nothing already installed is touched until what was downloaded has been checked
+    and seconv runs. `report(text, fraction)` shows progress."""
+    get = get or http_get
+    seconv_download(platform, machine)
+    staging, program_folder, databases, release = new_staging(data), None, [], ""
+    try:
+        if seconv:
+            report("Looking for the latest SeConv", 0.02)
+            found, asset = find_seconv_release(get, platform, machine)
+            release = str(found.get("tag_name") or found.get("name") or "")
+            name, size = asset["name"], int(asset.get("size") or 0)
+            digest = str(asset.get("digest") or "")
+            checks = {"sha256": digest.split(":", 1)[1]} if digest.lower().startswith("sha256:") and len(digest) > 7 else {}
+            archive = staging / name
+            weight = 0.75 if database else 0.85
+
+            def progress(done, total):
+                report(f"Downloading {name} · {megabytes(done)} of {megabytes(total or size)} MB",
+                       0.05 + weight * (done / (total or size or done or 1)))
+
+            download_file(get, asset["browser_download_url"], archive, size, checks, cancelled, progress)
+            report("Unpacking SeConv", 0.05 + weight + 0.02)
+            program_folder = stage_archive(archive, staging, cancelled)
+            archive.unlink()
+        if database:
+            file = f"{database}.nocr" if not database.endswith(".nocr") else database
+            if not DATABASE_NAME.match(file):
+                raise InstallError(f"{file} is not the name of an nOCR database.")
+            report(f"Downloading {file}", 0.83)
+            size, checks = 0, {}
+            try:
+                entry = next((entry for entry in list_databases(get) if entry["file"] == file), None)
+            except InstallError:
+                entry = None
+            if entry and entry["size"]:
+                size = entry["size"]
+                checks = {"sha1": entry["sha"]} if entry["sha"] else {}
+            staged = staging / file
+            download_file(get, OCR_RAW + file, staged, size, checks, cancelled, lambda done, total: None)
+            if staged.read_bytes()[:64].lstrip().lower().startswith((b"<!doctype", b"<html")):
+                raise InstallError(f"What GitHub sent for {file} is a web page, not a database. Nothing was changed.")
+            databases.append((file, staged))
+        return finish_install(data, staging, program_folder, databases, release, report, cancelled)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def install_files(data, paths, cancelled, report, platform=None, machine=None, companions=True):
+    """Install what the user downloaded: a SeConv archive (.zip or .tar.gz), an unpacked seconv program, and/or .nocr
+    files. With `companions`, the file the other kind would be named beside one chosen, in the same folder, is
+    installed too, where Subtext has none yet."""
+    data = Path(data)
+    paths = [Path(path).expanduser() for path in paths]
+    if not paths:
+        raise InstallError("No file was chosen.")
+    for path in paths:
+        if not path.is_file():
+            raise InstallError(f"{path} was not found.")
+    if companions:
+        beside = paths[0].parent
+        try:
+            have = downloads_found(platform, machine, [beside])
+        except OSError:
+            have = {"seconv": "", "databases": []}
+        kinds = {classify_file(path) for path in paths}
+        if not ({"seconv", "archive"} & kinds) and have["seconv"] and not installed_seconv(data):
+            paths.append(Path(have["seconv"]))
+        if "database" not in kinds and have["databases"] and not installed_databases(data):
+            paths.append(Path(have["databases"][0]))
+    staging, program_folder, databases = new_staging(data), None, []
+    try:
+        for number, path in enumerate(paths):
+            kind = classify_file(path)
+            report(f"Reading {path.name}", 0.1 + 0.6 * number / len(paths))
+            if kind == "database":
+                if path.stat().st_size == 0:
+                    raise InstallError(f"{path.name} is empty.")
+                staged = staging / path.name
+                shutil.copy2(path, staged)
+                databases.append((path.name, staged))
+            elif program_folder:
+                raise InstallError("Choose one SeConv file at a time. A second one was left alone.")
+            elif kind == "archive":
+                found = SECONV_ASSET.match(re.sub(r"[ _-]?\(\d+\)(?=\.)", "", path.name))
+                mine = seconv_download(platform, machine)
+                if found and (found.group(1).lower(), found.group(2).lower()) != (mine[0].lower(), mine[1].lower()):
+                    raise InstallError(f"{path.name} is SeConv for another system. This computer needs {seconv_asset_name(platform, machine)}.")
+                program_folder = stage_archive(path, staging, cancelled)
+            else:
+                program_folder = stage_program(path, staging)
+        return finish_install(data, staging, program_folder, databases, "", report, cancelled)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def classify_file(path):
+    """"database", "archive" (a SeConv .zip or .tar.gz), or "seconv" (the program itself), else an InstallError."""
+    path = Path(path)
+    if path.suffix.lower() == ".nocr":
+        return "database"
+    try:
+        if zipfile.is_zipfile(path) or tarfile.is_tarfile(path):
+            return "archive"
+    except (OSError, tarfile.TarError):
+        pass
+    if path.stem.lower() == "seconv" or path.name.lower() == "seconv":
+        return "seconv"
+    raise InstallError(f"Subtext can't tell what {path.name} is. Choose the SeConv .zip or .tar.gz, the seconv program, "
+                       "or a .nocr file.")
+
+
+def check_for_update(data, get=None, platform=None, machine=None):
+    """{"latest", "installed", "newer"}: the newest SeConv release against the seconv installed in Subtext's folder."""
+    found, _asset = find_seconv_release(get or http_get, platform, machine)
+    latest = str(found.get("tag_name") or found.get("name") or "")
+    installed = install_record(data).get("seconvVersion") or (seconv_version(installed_seconv(data)) if installed_seconv(data) else "")
+    return {"latest": re.sub(r"^v", "", latest), "installed": installed,
+            "newer": bool(version_numbers(latest)) and version_numbers(latest) > version_numbers(installed)}
+
+
 def tools(options, memory, host=None):
     """{"ffmpeg", "ffprobe", "tesseract", "seconv": paths or "", "version": Tesseract's version or "", "languages": its
     installed languages, "seconvVersion", "nocrDatabase": the nOCR database that would be read with or ""}. These are
-    kept in `memory` until the chosen Tesseract or seconv changes, as asking for them takes a moment."""
+    kept in `memory` until the chosen Tesseract or seconv changes, as asking for them takes a moment. install_state() adds
+    what the one-click nOCR install needs to know."""
     tesseract = program("tesseract", options.get("tesseract", ""))
     key = ("tesseract", tesseract)
     if key not in memory:
@@ -157,8 +739,10 @@ def tools(options, memory, host=None):
             except (OSError, subprocess.SubprocessError):
                 pass
         memory[key] = {"languages": languages, "version": version}
-    seconv = seconv_program(options.get("seconv", ""))
-    key = ("seconv", seconv)
+    data = data_folder(host)
+    seconv = seconv_program(options.get("seconv", ""), data)
+    # A reinstall replaces the program where it is, so its date is part of what the version is remembered for.
+    key = ("seconv", seconv, Path(seconv).stat().st_mtime_ns if seconv and Path(seconv).exists() else 0)
     if key not in memory:
         memory[key] = seconv_version(seconv) if seconv else ""
     # MediaFlo 1.14.7+ shares the FFmpeg it uses, which may be its own copy rather than one on PATH.
@@ -166,8 +750,8 @@ def tools(options, memory, host=None):
     return {"ffmpeg": program("ffmpeg", options.get("ffmpeg") or (shared("ffmpeg") if shared else "")),
             "ffprobe": program("ffprobe", options.get("ffprobe") or (shared("ffprobe") if shared else "")),
             "tesseract": tesseract, "defaultFolder": default_folder(), **memory[("tesseract", tesseract)],
-            "seconv": seconv, "seconvVersion": memory[("seconv", seconv)],
-            "nocrDatabase": nocr_database(options.get("nocrDatabase", ""), seconv)}
+            "seconv": seconv, "seconvVersion": memory[key],
+            "nocrDatabase": nocr_database(options.get("nocrDatabase", ""), seconv, data=data), **install_state(data)}
 
 
 # Finding the picture subtitles in a video.
@@ -1087,11 +1671,41 @@ def action(name, options, host):
             except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
                 videos.append({"path": path, "tracks": [], "error": str(error)})
         return json.dumps(videos)
+    if name.startswith("nocr-"):
+        return nocr_action(name, options, host)
     if name == "read":
         try:
             return json.dumps({**read_track(options, host), "path": options["path"], "index": int(options["index"])})
         except Cancelled:
             raise RuntimeError("Stopped.") from None
+    raise ValueError(f"Subtext has no action called {name}.")
+
+
+def nocr_action(name, options, host):
+    """The nOCR install's actions, run on MediaFlo's worker thread: "nocr-install" (SeConv and/or a database from
+    Subtitle Edit's GitHub), "nocr-install-files" (what the user downloaded), "nocr-databases" (the choice of databases),
+    and "nocr-check" (whether there is a newer SeConv). Each returns JSON; a failure raises with a plain message."""
+    data = data_folder(host)
+    if data is None:
+        raise RuntimeError("MediaFlo gave Subtext no folder of its own to install into.")
+
+    def report(text, fraction=None):
+        host.report(text, None if fraction is None else max(0, min(1, fraction)))
+
+    try:
+        if name == "nocr-install":
+            return json.dumps(install_online(data, bool(options.get("seconv", True)), str(options.get("database") or ""),
+                                             host.cancelled, report))
+        if name == "nocr-install-files":
+            return json.dumps(install_files(data, list(options.get("files") or []), host.cancelled, report))
+        if name == "nocr-databases":
+            return json.dumps(list_databases(http_get))
+        if name == "nocr-check":
+            return json.dumps(check_for_update(data))
+    except Cancelled:
+        raise RuntimeError("Stopped.") from None
+    except InstallError as error:
+        raise RuntimeError(str(error)) from None
     raise ValueError(f"Subtext has no action called {name}.")
 
 

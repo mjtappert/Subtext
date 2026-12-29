@@ -35,23 +35,47 @@ uses the FFmpeg that MediaFlo uses.
 ### Reading with nOCR
 
 nOCR is Subtitle Edit's own pattern-matching OCR. Subtext runs it through `seconv`, the command-line converter of
-Subtitle Edit 5 or later (earlier versions have no nOCR on the command line). You don't need the Subtitle Edit app:
-`seconv` is a download of its own, about 40 MB. Tesseract stays the default; nothing changes unless you choose nOCR.
+Subtitle Edit 5 or later (earlier versions have no nOCR on the command line). You don't need the Subtitle Edit app.
+Tesseract stays the default; nothing changes unless you choose nOCR. nOCR is part of Subtitle Edit (MIT license). It is
+installed separately and is not included with Subtext; the files come from Subtitle Edit's GitHub.
 
-1. Download **SeConv** for your system from the Subtitle Edit
-   [releases](https://github.com/SubtitleEdit/subtitleedit/releases) (`SeConv-Linux-x64.tar.gz`,
-   `SeConv-macOS-ARM64.zip`, `SeConv-Windows-x64.zip`, and so on), not the full SubtitleEdit download, and unpack
-   it. It is one self-contained program; .NET doesn't need to be installed.
-2. Get an nOCR database. They aren't bundled. `Latin.nocr` is in Subtitle Edit's repository
-   ([`Ocr/Latin.nocr`](https://github.com/SubtitleEdit/subtitleedit/raw/main/Ocr/Latin.nocr)), and in Subtitle Edit's
-   data folder when the desktop app is installed: `%AppData%\Subtitle Edit\Ocr` on Windows,
-   `~/Library/Application Support/Subtitle Edit/Ocr` on macOS, and `~/.config/Subtitle Edit/Ocr` on Linux. Other
-   languages and scripts are downloaded in Subtitle Edit's own OCR window.
-3. In Subtext's settings, set **OCR engine** to **nOCR (Subtitle Edit)**. Subtext finds `seconv` on your PATH or in
-   Subtitle Edit's usual install folders (`%ProgramFiles%\Subtitle Edit`, `%LocalAppData%\Programs\Subtitle Edit`,
-   `/Applications/Subtitle Edit.app/Contents/MacOS`, `~/.local/bin`, `/opt/subtitleedit`), and `Latin.nocr` in the data
-   folders above, in an `Ocr` or `OCR` folder, or in one beside `seconv`. Otherwise use **Browse…** to choose each.
-   The settings say what was found and its version.
+**One click.** In Subtext's settings, set **OCR engine** to **nOCR (Subtitle Edit)**, then:
+
+1. Click **Download and install nOCR**. Subtext gets two files from Subtitle Edit: the SeConv program for your
+   computer (about 40 MB) and the `Latin.nocr` letter database (about 1 MB). It checks them, keeps them in its own
+   folder, and runs SeConv once to make sure it works before it replaces anything. **Stop** cancels.
+2. Wait until it says **Installed**. Subtext finds both files by itself.
+3. Read your subtitles as usual.
+
+**Already downloaded?** Click **Install from downloaded files…** and choose the SeConv archive (`.zip` or `.tar.gz`),
+the unpacked `seconv` program, or a `.nocr` file (a `.nocr` or SeConv file in the same folder comes along). If the
+SeConv file for your computer or a `.nocr` file is in your Downloads folder, Subtext offers to install it with one click.
+**Show all** lists the other databases Subtitle Edit has, such as Cyrillic.
+
+**By hand.** Download two files yourself, then use **Install from downloaded files…** (or leave them in Downloads):
+
+- From the Subtitle Edit [releases](https://github.com/SubtitleEdit/subtitleedit/releases) page, under **Assets**, the
+  SeConv file for your computer, not the full SubtitleEdit download:
+
+  | Computer | File |
+  | --- | --- |
+  | Linux, Intel/AMD | `SeConv-Linux-x64.tar.gz` |
+  | Linux, ARM | `SeConv-Linux-ARM64.tar.gz` |
+  | macOS, Apple silicon | `SeConv-macOS-ARM64.zip` |
+  | macOS, Intel | `SeConv-macOS-x64.zip` |
+  | Windows, Intel/AMD | `SeConv-Windows-x64.zip` |
+  | Windows, ARM | `SeConv-Windows-ARM64.zip` |
+
+- From the Subtitle Edit [`Ocr` folder](https://github.com/SubtitleEdit/subtitleedit/tree/main/Ocr), `Latin.nocr`
+  ([direct link](https://github.com/SubtitleEdit/subtitleedit/raw/main/Ocr/Latin.nocr)).
+
+Subtext looks for its own copy first, then for `seconv` on your PATH or in Subtitle Edit's usual install folders
+(`%ProgramFiles%\Subtitle Edit`, `%LocalAppData%\Programs\Subtitle Edit`, `/Applications/Subtitle Edit.app/Contents/MacOS`,
+`~/.local/bin`, `/opt/subtitleedit`), and for `Latin.nocr` in Subtitle Edit's data folder (`%AppData%\Subtitle Edit\Ocr`,
+`~/Library/Application Support/Subtitle Edit/Ocr`, or `~/.config/Subtitle Edit/Ocr`), in an `Ocr` or `OCR` folder, or
+beside `seconv`. Use **Browse…** to choose a `seconv` or `.nocr` file anywhere else. Subtext's own copy is in the
+`nocr` folder of its data folder in MediaFlo (on Linux, `~/.local/share/MediaFlo/MediaFlo/plugin-data/subtext/nocr`).
+The settings say what was found and its version, and **Check for update** and **Reinstall** keep it current.
 
 `Latin.nocr` reads Latin-script languages (English, French, German, Spanish, and so on). For another script, choose
 that script's `.nocr` file. Tesseract's language setting doesn't apply to nOCR, and neither do picture cleanup, reading
@@ -168,7 +192,7 @@ Under **Advanced** (click **Show advanced settings**), with a count of settings 
 - DVD backup folders (`VIDEO_TS`). DVD subtitles inside MKV or MP4 files work.
 - Text from real DVDs has had less testing than Blu-ray text.
 
-- nOCR is checked with `Latin.nocr` and Subtitle Edit 5.5.0 on Linux. Windows and macOS are untested.
+- nOCR is checked with `Latin.nocr` and Subtitle Edit 5.5.0 and 5.6.0 on Linux. The one-click install is checked on Linux; Windows and macOS are untested, and the messages from a failed install are in English only.
 - With nOCR, a VobSub track read from a disc's VOB files may have no colour table, which Subtext's Tesseract path
   guesses; nOCR's reading of those hasn't been checked.
 

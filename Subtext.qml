@@ -42,6 +42,25 @@ Rectangle {
     readonly property int advancedChanges: ["prepUpscale", "prepCrop", "prepContrast", "prepInvert", "keepPictures"]
         .filter(name => saved[name] === false).length + (ocrWorkers !== 1 ? 1 : 0)
 
+    // Installing nOCR from Subtitle Edit's GitHub, or from files the user downloaded.
+    readonly property bool installing: action.running === true && (action.name || "").indexOf("nocr-") === 0
+    readonly property var installedHere: toolInfo.installed || ({ seconv: "", database: "", databases: [], release: "" })
+    readonly property var downloadsFound: toolInfo.downloads || ({ seconv: "", databases: [] })
+    readonly property bool needsSeconv: (toolInfo.seconv || "") === "" || seconvTooOld
+    readonly property bool needsDatabase: (toolInfo.nocrDatabase || "") === ""
+    readonly property string databaseFile: nocrChoice + ".nocr"
+    // The SeConv download for this computer, such as "Linux x64", from its file name SeConv-Linux-x64.tar.gz.
+    readonly property string seconvSystem: (toolInfo.seconvAsset || "").replace(/^SeConv-/, "").replace(/\.(tar\.gz|zip)$/, "").replace("-", " ")
+    // What waits in Downloads that this computer lacks: the SeConv archive and/or a database.
+    readonly property var downloadsToInstall: [].concat(needsSeconv && downloadsFound.seconv ? [downloadsFound.seconv] : [])
+        .concat(needsDatabase && (downloadsFound.databases || []).length > 0 ? [downloadsFound.databases[0]] : [])
+    property string nocrChoice: "Latin"
+    property var nocrDatabases: [{ name: "Latin" }]
+    // What the last install, check, or listing said: {text, level: good, warning, bad}.
+    property var nocrNote: ({ text: "", level: "good" })
+    property string nocrAsked: ""
+    property bool nocrStopping: false
+
     property bool showSettings: false
     property var toolInfo: ({ ffmpeg: "", ffprobe: "", tesseract: "", languages: [], seconv: "", seconvVersion: "", nocrDatabase: "" })
     // Per track, keyed "path|index": {state: waiting, reading, done, failed, skipped; text; srt}.
@@ -635,7 +654,75 @@ Rectangle {
             finish()
     }
 
+    function fileName(path) {
+        return String(path).split(/[\\/]/).pop()
+    }
+
+    function installNocr(everything) {
+        const options = { seconv: everything || needsSeconv, database: everything || needsDatabase ? nocrChoice : "" }
+        startNocr("nocr-install", options)
+    }
+
+    function installFiles(paths) {
+        startNocr("nocr-install-files", { files: paths })
+    }
+
+    function startNocr(name, options) {
+        nocrStopping = false
+        nocrNote = { text: "", level: "good" }
+        if (host.runAction(name, options))
+            nocrAsked = name
+        else
+            nocrNote = { text: qsTr("Subtext is busy. Try again in a moment."), level: "warning" }
+    }
+
+    function chooseDownloadedFile() {
+        const chosen = host.chooseFile(qsTr("Choose the SeConv download (.zip or .tar.gz), the seconv program, or a .nocr file"),
+                                       (downloadsFound.seconv || (downloadsFound.databases || [])[0] || "") || "~")
+        if (chosen)
+            installFiles([chosen])
+    }
+
+    // Called once when an install, check, or listing started here is over.
+    function nocrFinished() {
+        const asked = nocrAsked
+        nocrAsked = ""
+        if (typeof host.setActivity === "function")
+            host.setActivity("")
+        if (!action.ok) {
+            nocrNote = { text: action.text, level: nocrStopping || action.text === "Stopped." ? "warning" : "bad" }
+            return
+        }
+        let answer = {}
+        try {
+            answer = JSON.parse(action.text)
+        } catch (error) {}
+        if (asked === "nocr-databases") {
+            if (answer.length > 0) {
+                nocrDatabases = answer
+                nocrNote = { text: qsTr("%n nOCR databases are available. Choose one to download.", "", answer.length), level: "good" }
+            }
+        } else if (asked === "nocr-check") {
+            nocrNote = answer.newer
+                ? { text: qsTr("A newer SeConv is available: %1, and you have %2. Click Reinstall to update it.").arg(answer.latest).arg(answer.installed || "?"), level: "warning" }
+                : { text: qsTr("SeConv %1 is the newest.").arg(answer.installed || answer.latest), level: "good" }
+        } else {
+            const parts = []
+            if (answer.seconv)
+                parts.push(answer.seconvVersion ? qsTr("SeConv %1").arg(answer.seconvVersion) : qsTr("SeConv"))
+            for (const file of answer.databases || [])
+                parts.push(file)
+            host.showMessage(qsTr("Installed %1.").arg(parts.join(" · ")), "good", 3500)
+            refreshTools()
+        }
+    }
+
     onActionChanged: {
+        if (nocrAsked !== "" && !action.running && (action.name || "") === nocrAsked) {
+            nocrFinished()
+        } else if (installing) {
+            Qt.callLater(showInstallActivity)
+        }
         if (current && action.name === "read" && !action.running) {
             const entry = current
             current = null
@@ -662,6 +749,11 @@ Rectangle {
         } else if (current && action.running) {
             Qt.callLater(showActivity)
         }
+    }
+
+    function showInstallActivity() {
+        if (installing && typeof host.setActivity === "function")
+            host.setActivity(action.text || qsTr("Installing nOCR"), action.progress >= 0 ? action.progress : -1)
     }
 
     function showActivity() {
@@ -1226,6 +1318,184 @@ Rectangle {
                             ? qsTr("nOCR matches each letter's shape against a database from Subtitle Edit. There is no language data to install, and the database decides which scripts it can read.")
                             : qsTr("Tesseract reads the pictures with language data. Choose nOCR to read with Subtitle Edit instead.")
                     }
+                    // One click to get SeConv and a database from Subtitle Edit; or install what was downloaded already.
+                    ColumnLayout {
+                        objectName: "nocrInstall"
+                        Layout.fillWidth: true
+                        visible: root.usesNocr
+                        spacing: 8
+
+                        Hint {
+                            objectName: "nocrHelp"
+                            Layout.fillWidth: true
+                            visible: !root.engineReady
+                            color: theme.text
+                            linkColor: theme.accent
+                            textFormat: Text.RichText
+                            text: "<ol style='margin-top:0px;margin-bottom:0px;margin-left:16px;-qt-list-indent:0'>"
+                                + "<li>" + qsTr("Click <b>Download and install nOCR</b>. Subtext gets two files from Subtitle Edit: the SeConv program for %1 (about 40 MB) and the %2 letter database (about 1 MB).")
+                                    .arg(root.seconvSystem || qsTr("your computer")).arg(root.databaseFile) + "</li>"
+                                + "<li>" + qsTr("Wait until it says Installed. Subtext finds both files by itself.") + "</li>"
+                                + "<li>" + qsTr("Read your subtitles as usual.") + "</li></ol>"
+                            onLinkActivated: link => Qt.openUrlExternally(link)
+                        }
+                        Hint {
+                            objectName: "seconvUnsupported"
+                            Layout.fillWidth: true
+                            visible: !root.engineReady && (root.toolInfo.seconvAssetProblem || "") !== ""
+                            color: theme.bad
+                            text: root.toolInfo.seconvAssetProblem || ""
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            ActionButton {
+                                objectName: "nocrInstallButton"
+                                visible: !root.engineReady
+                                text: qsTr("Download and install nOCR")
+                                iconName: "import"
+                                primary: true
+                                enabled: !root.action.running && root.supported && (root.toolInfo.seconvAsset || "") !== ""
+                                onClicked: root.installNocr(false)
+                            }
+                            ActionButton {
+                                objectName: "nocrCheckButton"
+                                visible: root.engineReady
+                                text: qsTr("Check for update")
+                                iconName: "refresh"
+                                enabled: !root.action.running && root.supported && (root.installedHere.seconv || "") !== ""
+                                onClicked: root.startNocr("nocr-check", {})
+                            }
+                            ActionButton {
+                                objectName: "nocrReinstallButton"
+                                visible: root.engineReady
+                                text: qsTr("Reinstall")
+                                iconName: "import"
+                                enabled: !root.action.running && root.supported && (root.toolInfo.seconvAsset || "") !== ""
+                                onClicked: root.installNocr(true)
+                            }
+                            ActionButton {
+                                objectName: "nocrFilesButton"
+                                text: qsTr("Install from downloaded files…")
+                                iconName: "folder"
+                                enabled: !root.action.running && root.supported
+                                onClicked: root.chooseDownloadedFile()
+                            }
+                        }
+                        ActionButton {
+                            objectName: "nocrDownloadsButton"
+                            Layout.fillWidth: true
+                            visible: root.downloadsToInstall.length > 0
+                            text: root.downloadsToInstall.length > 1
+                                ? qsTr("Install %1 and %2 from Downloads").arg(root.fileName(root.downloadsToInstall[0])).arg(root.fileName(root.downloadsToInstall[1]))
+                                : qsTr("Install %1 from Downloads").arg(root.fileName(root.downloadsToInstall[0] || ""))
+                            iconName: "import"
+                            enabled: !root.action.running && root.supported
+                            onClicked: root.installFiles(root.downloadsToInstall)
+                        }
+                        RowLayout {
+                            objectName: "nocrDatabaseChoice"
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Text {
+                                text: qsTr("Database to download")
+                                color: theme.muted
+                                font.pixelSize: 12
+                            }
+                            FormSelect {
+                                objectName: "nocrChoice"
+                                Layout.fillWidth: true
+                                model: root.nocrDatabases.map(entry => ({ text: entry.name, value: entry.name }))
+                                currentIndex: Math.max(0, root.nocrDatabases.findIndex(entry => entry.name === root.nocrChoice))
+                                onActivated: root.nocrChoice = currentValue
+                            }
+                            ActionButton {
+                                objectName: "nocrListButton"
+                                visible: root.nocrDatabases.length < 2
+                                text: qsTr("Show all")
+                                enabled: !root.action.running && root.supported
+                                onClicked: root.startNocr("nocr-databases", {})
+                            }
+                            ActionButton {
+                                objectName: "nocrGetDatabaseButton"
+                                visible: root.engineReady && (root.installedHere.databases || []).indexOf(root.databaseFile) < 0
+                                text: qsTr("Download %1").arg(root.databaseFile)
+                                iconName: "import"
+                                enabled: !root.action.running && root.supported
+                                onClicked: root.startNocr("nocr-install", { seconv: false, database: root.nocrChoice })
+                            }
+                        }
+                        ColumnLayout {
+                            objectName: "nocrProgress"
+                            Layout.fillWidth: true
+                            visible: root.installing
+                            spacing: 6
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                MediaProgressBar {
+                                    Layout.fillWidth: true
+                                    from: 0
+                                    to: 1
+                                    value: Math.max(0, root.action.progress)
+                                    indeterminate: root.action.progress < 0
+                                    Accessible.name: qsTr("Installing nOCR")
+                                }
+                                ActionButton {
+                                    objectName: "nocrStop"
+                                    text: qsTr("Stop")
+                                    iconName: "stop"
+                                    onClicked: {
+                                        root.nocrStopping = true
+                                        root.host.cancelAction()
+                                    }
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.action.text
+                                color: theme.muted
+                                font.pixelSize: 12
+                                elide: Text.ElideRight
+                            }
+                        }
+                        Hint {
+                            objectName: "nocrReady"
+                            Layout.fillWidth: true
+                            visible: root.engineReady && !root.installing
+                            color: theme.good
+                            text: (root.toolInfo.seconvVersion ? qsTr("Installed: SeConv %1 and %2.").arg(root.toolInfo.seconvVersion).arg(root.fileName(root.toolInfo.nocrDatabase))
+                                                               : qsTr("Installed: SeConv and %1.").arg(root.fileName(root.toolInfo.nocrDatabase)))
+                                + (root.installedHere.seconv && root.installedHere.seconv === root.toolInfo.seconv
+                                   ? " " + qsTr("Subtext keeps its copy in %1.").arg(root.toolInfo.installFolder || "") : "")
+                        }
+                        Hint {
+                            objectName: "nocrNote"
+                            Layout.fillWidth: true
+                            visible: root.nocrNote.text !== "" && !root.installing
+                            color: root.nocrNote.level === "bad" ? theme.bad : root.nocrNote.level === "warning" ? theme.warning : theme.good
+                            text: root.nocrNote.text
+                        }
+                        Hint {
+                            objectName: "nocrManual"
+                            Layout.fillWidth: true
+                            visible: !root.engineReady
+                            linkColor: theme.accent
+                            textFormat: Text.StyledText
+                            text: qsTr("Or download them yourself: on the %1 page, under Assets, download <b>%2</b>; on the %3 page, download <b>%4</b>. Then click Install from downloaded files. Subtext also finds them in your Downloads folder.")
+                                .arg("<a href='https://github.com/SubtitleEdit/subtitleedit/releases'>" + qsTr("Subtitle Edit releases") + "</a>")
+                                .arg(root.toolInfo.seconvAsset || qsTr("the SeConv file for your computer"))
+                                .arg("<a href='https://github.com/SubtitleEdit/subtitleedit/tree/main/Ocr'>" + qsTr("Subtitle Edit Ocr folder") + "</a>")
+                                .arg(root.databaseFile)
+                            onLinkActivated: link => Qt.openUrlExternally(link)
+                            HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                        }
+                        Hint {
+                            objectName: "nocrAttribution"
+                            Layout.fillWidth: true
+                            text: qsTr("nOCR is part of Subtitle Edit 5 or later (MIT license). It is installed separately and is not included with Subtext. The files come from Subtitle Edit's GitHub.")
+                        }
+                    }
                     Labeled {
                         visible: !root.usesNocr
                         Layout.fillWidth: true
@@ -1344,20 +1614,6 @@ Rectangle {
                             ? qsTr("Reading with %1. Latin.nocr reads Latin-script languages, such as English, French, and German. Choose another .nocr file for another script.").arg(root.toolInfo.nocrDatabase)
                             : root.saved.nocrDatabase ? qsTr("That nOCR database file was not found.")
                             : qsTr("No Latin.nocr was found in Subtitle Edit's data folder. Choose a .nocr file above.")
-                    }
-                    Hint {
-                        objectName: "nocrInstall"
-                        Layout.fillWidth: true
-                        visible: root.usesNocr
-                        color: root.engineReady ? theme.muted : theme.bad
-                        linkColor: theme.accent
-                        textFormat: Text.StyledText
-                        text: (root.toolInfo.seconv ? "" : qsTr("seconv was not found. Install it, or choose it above.") + " ")
-                            + qsTr("seconv comes with Subtitle Edit 5 or later as a download of its own, about 40 MB; the Subtitle Edit app isn't needed. Download SeConv for your system from %1, unpack it, and choose the seconv program. The nOCR database Latin.nocr is in the Ocr folder of Subtitle Edit's data folder if the desktop app is installed, or download it from %2.")
-                                .arg("<a href='https://github.com/SubtitleEdit/subtitleedit/releases'>" + qsTr("Subtitle Edit releases") + "</a>")
-                                .arg("<a href='https://github.com/SubtitleEdit/subtitleedit/raw/main/Ocr/Latin.nocr'>Latin.nocr</a>")
-                        onLinkActivated: link => Qt.openUrlExternally(link)
-                        HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
                     }
                     Labeled {
                         label: qsTr("When a track's language isn't installed or is unknown")

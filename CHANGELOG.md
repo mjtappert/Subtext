@@ -10,6 +10,14 @@
   and replaced exactly as with Tesseract, and Stop works. Tesseract's language setting, picture cleanup, and kept
   pictures don't apply to nOCR, and the settings say so. Tesseract stays the default. MediaFlo Remote can switch the
   engine too. Available in French.
+- **One-click nOCR install.** **Download and install nOCR** gets the newest SeConv for your system and processor and
+  `Latin.nocr` (or another database from Subtitle Edit's list) from Subtitle Edit's GitHub, checks size and SHA-256,
+  unpacks them safely into Subtext's own data folder, and replaces an earlier copy only after the new `seconv` runs.
+  It runs in the background with progress and Stop, and says plainly when there is no network, GitHub's request limit is
+  reached, or nothing fits this computer. Subtext's copy is found first. **Install from downloaded files…** installs a
+  SeConv `.zip` or `.tar.gz`, the unpacked program, or a `.nocr` file, and offers to install the ones it finds in your
+  Downloads folder with one click. **Check for update** and **Reinstall** appear once nOCR is installed, and the help
+  names the exact files for your system and links to the releases and `Ocr` pages for downloading by hand.
 
 ## 0.4.9
 

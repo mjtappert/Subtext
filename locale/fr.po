@@ -701,8 +701,91 @@ msgstr "seconv de Subtitle Edit %1 a été trouvé, mais il n’a pas nOCR. Il f
 msgid "nOCR needs seconv from Subtitle Edit 5 or later. Subtext's settings show where to get it."
 msgstr "nOCR a besoin de seconv de Subtitle Edit 5 ou plus récent. Les réglages de Subtext indiquent où l’obtenir."
 
-msgid "seconv comes with Subtitle Edit 5 or later as a download of its own, about 40 MB; the Subtitle Edit app isn't needed. Download SeConv for your system from %1, unpack it, and choose the seconv program. The nOCR database Latin.nocr is in the Ocr folder of Subtitle Edit's data folder if the desktop app is installed, or download it from %2."
-msgstr "seconv est fourni avec Subtitle Edit 5 ou plus récent, dans un téléchargement à part d’environ 40 Mo ; l’application Subtitle Edit n’est pas nécessaire. Téléchargez SeConv pour votre système depuis %1, décompressez-le et choisissez le programme seconv. La base de données nOCR Latin.nocr se trouve dans le dossier Ocr du dossier de données de Subtitle Edit si l’application est installée, ou téléchargez-la depuis %2."
-
 msgid "seconv is too old."
 msgstr "seconv est trop ancien."
+
+msgid "Click <b>Download and install nOCR</b>. Subtext gets two files from Subtitle Edit: the SeConv program for %1 (about 40 MB) and the %2 letter database (about 1 MB)."
+msgstr "Cliquez sur <b>Télécharger et installer nOCR</b>. Subtext récupère deux fichiers de Subtitle Edit : le programme SeConv pour %1 (environ 40 Mo) et la base de lettres %2 (environ 1 Mo)."
+
+msgid "your computer"
+msgstr "votre ordinateur"
+
+msgid "Wait until it says Installed. Subtext finds both files by itself."
+msgstr "Attendez que « Installé » s’affiche. Subtext trouve les deux fichiers tout seul."
+
+msgid "Read your subtitles as usual."
+msgstr "Lisez vos sous-titres comme d’habitude."
+
+msgid "Download and install nOCR"
+msgstr "Télécharger et installer nOCR"
+
+msgid "Check for update"
+msgstr "Rechercher une mise à jour"
+
+msgid "Reinstall"
+msgstr "Réinstaller"
+
+msgid "Install from downloaded files…"
+msgstr "Installer depuis des fichiers téléchargés…"
+
+msgid "Install %1 and %2 from Downloads"
+msgstr "Installer %1 et %2 depuis Téléchargements"
+
+msgid "Install %1 from Downloads"
+msgstr "Installer %1 depuis Téléchargements"
+
+msgid "Database to download"
+msgstr "Base de données à télécharger"
+
+msgid "Show all"
+msgstr "Afficher toutes"
+
+msgid "Download %1"
+msgstr "Télécharger %1"
+
+msgid "Installing nOCR"
+msgstr "Installation de nOCR"
+
+msgid "Installed: SeConv %1 and %2."
+msgstr "Installé : SeConv %1 et %2."
+
+msgid "Installed: SeConv and %1."
+msgstr "Installé : SeConv et %1."
+
+msgid "Subtext keeps its copy in %1."
+msgstr "Subtext garde sa copie dans %1."
+
+msgid "Or download them yourself: on the %1 page, under Assets, download <b>%2</b>; on the %3 page, download <b>%4</b>. Then click Install from downloaded files. Subtext also finds them in your Downloads folder."
+msgstr "Ou téléchargez-les vous-même : sur la page %1, sous Assets, téléchargez <b>%2</b> ; sur la page %3, téléchargez <b>%4</b>. Cliquez ensuite sur Installer depuis des fichiers téléchargés. Subtext les trouve aussi dans votre dossier Téléchargements."
+
+msgid "Subtitle Edit Ocr folder"
+msgstr "dossier Ocr de Subtitle Edit"
+
+msgid "the SeConv file for your computer"
+msgstr "le fichier SeConv de votre ordinateur"
+
+msgid "nOCR is part of Subtitle Edit 5 or later (MIT license). It is installed separately and is not included with Subtext. The files come from Subtitle Edit's GitHub."
+msgstr "nOCR fait partie de Subtitle Edit 5 ou plus récent (licence MIT). Il s’installe séparément et n’est pas inclus avec Subtext. Les fichiers viennent du GitHub de Subtitle Edit."
+
+msgid "Choose the SeConv download (.zip or .tar.gz), the seconv program, or a .nocr file"
+msgstr "Choisissez le téléchargement de SeConv (.zip ou .tar.gz), le programme seconv ou un fichier .nocr"
+
+msgid "A newer SeConv is available: %1, and you have %2. Click Reinstall to update it."
+msgstr "Un SeConv plus récent est disponible : %1, et vous avez %2. Cliquez sur Réinstaller pour le mettre à jour."
+
+msgid "SeConv %1 is the newest."
+msgstr "SeConv %1 est la version la plus récente."
+
+msgid "SeConv %1"
+msgstr "SeConv %1"
+
+msgid "SeConv"
+msgstr "SeConv"
+
+msgid "Installed %1."
+msgstr "%1 installé."
+
+msgid "%n nOCR databases are available. Choose one to download."
+msgid_plural "%n nOCR databases are available. Choose one to download."
+msgstr[0] "%n base de données nOCR est disponible. Choisissez-en une à télécharger."
+msgstr[1] "%n bases de données nOCR sont disponibles. Choisissez-en une à télécharger."

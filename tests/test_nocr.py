@@ -404,6 +404,26 @@ class SettingsTests(unittest.TestCase):
         self.assertFalse(self.shown("seconvPath"))
         self.assertFalse(self.shown("nocrDatabasePath"))
 
+    def test_the_install_button_shows_while_nocr_is_missing_and_the_summary_once_it_is_there(self):
+        self.evaluate("root.saveSetting('ocrEngine', 'nocr')")
+        base = "ffmpeg: '', ffprobe: '', tesseract: '', languages: [], seconvAsset: 'SeConv-Linux-x64.tar.gz'"
+        self.evaluate("root.toolInfo = ({ %s, seconv: '', seconvVersion: '', nocrDatabase: '', downloads: { seconv: '/d/SeConv-Linux-x64.tar.gz', databases: ['/d/Latin.nocr'] } })" % base)
+        QTest.qWait(60)
+        self.assertTrue(self.shown("nocrInstallButton"))
+        self.assertTrue(self.shown("nocrFilesButton"))
+        self.assertTrue(self.shown("nocrDownloadsButton"))
+        self.assertFalse(self.shown("nocrReady"))
+        button = next(item for item in walk(self.top) if item.objectName() == "nocrDownloadsButton")
+        self.assertEqual(button.property("text"), "Install SeConv-Linux-x64.tar.gz and Latin.nocr from Downloads")
+        self.assertIn("SeConv-Linux-x64.tar.gz", next(item for item in walk(self.top) if item.objectName() == "nocrManual").property("text"))
+        self.evaluate("root.toolInfo = ({ %s, seconv: '/s/seconv', seconvVersion: '5.6.0', nocrDatabase: '/s/Latin.nocr', installed: { seconv: '/s/seconv', databases: ['Latin.nocr'] } })" % base)
+        QTest.qWait(60)
+        self.assertFalse(self.shown("nocrInstallButton"))
+        self.assertFalse(self.shown("nocrDownloadsButton"))
+        self.assertTrue(self.shown("nocrReady"))
+        self.assertTrue(self.shown("nocrReinstallButton"))
+        self.assertTrue(self.shown("nocrCheckButton"))
+
     def test_the_engine_choice_is_kept_and_swaps_the_settings_shown(self):
         self.evaluate("root.saveSetting('ocrEngine', 'nocr')")
         self.evaluate("root.saveSetting('seconv', '/se/seconv')")
